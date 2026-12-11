@@ -1,0 +1,272 @@
+--- before/controller.py
++++ after/controller.py
+@@ -1438,6 +1438,14 @@
+         if n_code >= 0:
+             data = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
+             point = (int(data.pt.x), int(data.pt.y))
++            if (w_param == WM_MOUSEMOVE and self._raw_mouse_ready
++                    and self._native_mouse is not None and self._native_mouse.relative_mode
++                    and not self.finger_mode and not self.pointer_click):
++                # WM_INPUT owns relative look. Keep a position for absolute-device
++                # fallback, but avoid a second focus/capture check per mouse report.
++                # Raw input and the ticker still check focus and release on loss.
++                self.last_mouse = point
++                return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+             mouse_name = mouse_button_name(w_param, int(data.mouseData))
+             was_captured = bool(mouse_name and mouse_name in self._captured_mouse)
+             if mouse_name and not is_mouse_down(w_param) and was_captured:
+@@ -1578,7 +1586,10 @@
+         elif mapper._link_lost and not capturing:
+             self.status.set("连接已断开（USB/镜像掉了），请重新连接")
+         elif capturing:
+-            self.status.set(f"{mapper.mode} · 已发送 {mapper.sent_events} · 队列最老 {mapper.scheduler.oldest_age * 1000:.1f}ms · 合并 {mapper.scheduler.coalesced_events} · F12 退出")
++            latency = mapper.scheduler.latency_snapshot()
++            timing = (f"排队P95 {latency['queue_p95_ms']:.1f}ms · 写入P95 {latency['send_p95_ms']:.1f}ms"
++                      if latency['samples'] else "等待输入耗时样本")
++            self.status.set(f"{mapper.mode} · {timing} · 当前积压 {mapper.scheduler.oldest_age * 1000:.1f}ms · F12 退出")
+         elif (mapper.transport and mapper.transport.ready and mapper.mirror_started
+               and mapper.transport.video_width and mapper.transport.video_height
+               and not mapper._geometry_pending):
+--- before/event_scheduler.py
++++ after/event_scheduler.py
+@@ -62,6 +62,9 @@
+         self._session: _Session | None = None
+         self._closing = False
+         self._sent = self._coalesced = self._dropped = 0
++        # Recent completed work only; timestamps and seconds, bounded even at
++        # high polling rates. These measure this process, not phone consumption.
++        self._latencies: deque[tuple[float, float, float]] = deque(maxlen=512)
+         self._writer = threading.Thread(target=self._run, name='event-writer', daemon=True)
+         if transport is not None:
+             self._generation = 1
+@@ -107,6 +110,7 @@
+             self._queue.clear()
+             self._queued = 0
+             self._generation += 1
++            self._latencies.clear()
+             self._session = (_Session(transport, self._generation)
+                              if transport is not None else None)
+             self._condition.notify_all()
+@@ -343,6 +347,7 @@
+                     self._condition.notify_all()
+                     return
+                 self._inflight = work
++            started = time.monotonic()
+             try:
+                 self._execute(work)
+             except Exception as error:
+@@ -352,7 +357,13 @@
+                 if notify:
+                     self._notify_failure(work.session, error)
+             finally:
++                finished = time.monotonic()
+                 with self._condition:
++                    if (work.session is self._session and work.session.valid
++                            and work.completed == len(work.events)
++                            and all(event[0] in ('touch', 'key') for event in work.events)):
++                        self._latencies.append((finished, max(0., started - work.created),
++                                                max(0., finished - started)))
+                     self._inflight = None
+                     self._condition.notify_all()
+             if final:
+@@ -412,6 +423,25 @@
+                 created.append(self._inflight.created)
+             return max(0.0, time.monotonic() - min(created)) if created else 0.0
+ 
++    def latency_snapshot(self) -> dict[str, float | int]:
++        """Last 512 completed batches within 5 seconds; p95 in milliseconds.
++
++        Queue age starts at the earliest merged work (a conservative backlog
++        measure). Send time is a whole batch's transport calls, not a remote ACK.
++        In-flight stalls remain visible through oldest_age/pending_count.
++        """
++        cutoff = time.monotonic() - 5.
++        with self._condition:
++            samples = [sample for sample in self._latencies if sample[0] >= cutoff]
++        if not samples:
++            return {'samples': 0, 'queue_p95_ms': 0., 'send_p95_ms': 0.}
++        index = (95 * len(samples) + 99) // 100 - 1
++        return {
++            'samples': len(samples),
++            'queue_p95_ms': sorted(sample[1] for sample in samples)[index] * 1000.,
++            'send_p95_ms': sorted(sample[2] for sample in samples)[index] * 1000.,
++        }
++
+     @property
+     def sent_events(self) -> int:
+         with self._condition:
+--- before/native_mouse.py
++++ after/native_mouse.py
+@@ -94,6 +94,13 @@
+         self.class_name = f"USBMapperRawMouse_{self.owner}_{id(self)}"
+         self.proc = WNDPROC(self._window_proc)
+         self.atom = 0
++        # Only mouse usage (page 1, usage 2) is registered. Its RAWINPUT has a
++        # fixed size: read straight into reusable, naturally aligned storage.
++        self._raw = RAWINPUT()
++        self._raw_pointer = ctypes.byref(self._raw)
++        self._raw_size = ctypes.sizeof(RAWINPUT)
++        self._header_size = ctypes.sizeof(RAWINPUTHEADER)
++        self._read_size = w.UINT(self._raw_size)
+ 
+     def open(self):
+         wc = WNDCLASS(lpfnWndProc=self.proc, hInstance=self.instance,
+@@ -114,19 +121,19 @@
+     def _window_proc(self, hwnd, message, wp, lp):
+         if message == WM_INPUT:
+             try:
+-                size = w.UINT()
+-                header_size = ctypes.sizeof(RAWINPUTHEADER)
+-                result = USER32.GetRawInputData(lp, RID_INPUT, None, ctypes.byref(size), header_size)
+-                if result == 0 and ctypes.sizeof(RAWINPUT) <= size.value <= 65536:
+-                    buffer = ctypes.create_string_buffer(size.value)
+-                    read = USER32.GetRawInputData(lp, RID_INPUT, buffer, ctypes.byref(size), header_size)
+-                    if read == size.value:
+-                        raw = ctypes.cast(buffer, ctypes.POINTER(RAWINPUT)).contents
+-                        if raw.header.dwType == 0:
+-                            self.relative_mode = not bool(raw.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)
+-                            dx, dy = raw.mouse.lLastX, raw.mouse.lLastY
+-                            if self.relative_mode and (dx or dy):
+-                                self.on_move(dx, dy)
++                self._read_size.value = self._raw_size
++                read = USER32.GetRawInputData(
++                    lp, RID_INPUT, self._raw_pointer,
++                    ctypes.byref(self._read_size), self._header_size)
++                # Reject failed/short/oversized packets; never reuse old deltas
++                # after a failed read. Non-mouse input is irrelevant here.
++                raw = self._raw
++                if (read == self._raw_size and raw.header.dwSize == read
++                        and raw.header.dwType == 0):
++                    self.relative_mode = not bool(raw.mouse.usFlags & MOUSE_MOVE_ABSOLUTE)
++                    dx, dy = raw.mouse.lLastX, raw.mouse.lLastY
++                    if self.relative_mode and (dx or dy):
++                        self.on_move(dx, dy)
+             except Exception as exc:
+                 self.on_error(exc)
+         # Required for foreground WM_INPUT resource cleanup.
+--- before/test_controller.py
++++ after/test_controller.py
+@@ -442,6 +442,31 @@
+         self.assertEqual([event[0] for event in look], ["down", "move"])
+         self.assertAlmostEqual(look[-1][2], .6 + 30 * .0003)
+         self.assertAlmostEqual(look[-1][3], .5 + 10 * .0003)
++
++    def test_relative_legacy_move_skips_duplicate_gate_but_buttons_do_not(self):
++        self.mapper._raw_mouse_ready = True
++        self.mapper._native_mouse = SimpleNamespace(relative_mode=True, captured=False, clip_rect=None)
++        with patch.object(self.mapper, '_sync_input_gate', return_value=False) as gate:
++            self.assertEqual(self.mouse(c.WM_MOUSEMOVE, 130, 110), 77)
++            gate.assert_not_called()
++            self.assertEqual(self.mapper.last_mouse, (130, 110))
++            self.mapper._handle_raw_mouse(30, 10)
++            self.assertEqual(gate.call_count, 1)
++            self.assertEqual(self.mouse(c.WM_LBUTTONDOWN), 77)
++            self.assertEqual(gate.call_count, 2)
++        self.flush()
++        self.assertFalse(self.transport.events)
++
++    def test_finger_and_pointer_modes_keep_legacy_move_gate(self):
++        self.mapper._raw_mouse_ready = True
++        self.mapper._native_mouse = SimpleNamespace(relative_mode=True, captured=False, clip_rect=None)
++        for mode in ('finger_mode', 'pointer_click'):
++            with self.subTest(mode=mode):
++                setattr(self.mapper, mode, True)
++                with patch.object(self.mapper, '_sync_input_gate', return_value=False) as gate:
++                    self.assertEqual(self.mouse(c.WM_MOUSEMOVE), 77)
++                    gate.assert_called_once()
++                setattr(self.mapper, mode, False)
+ 
+     def test_absolute_raw_device_retains_legacy_mouse_path(self):
+         self.mapper._raw_mouse_ready = True
+--- before/test_event_scheduler.py
++++ after/test_event_scheduler.py
+@@ -88,6 +88,49 @@
+         transport.gate.set()
+         self.assertTrue(scheduler.flush(.5))
+         self.assertEqual(scheduler.oldest_age, 0)
++
++    def test_latency_snapshot_captures_queue_and_send_stalls(self):
++        scheduler, transport = self.make(FakeTransport(blocked=True))
++        self.block_writer(scheduler, transport)
++        scheduler.submit_touch('move', 1, .3, .2)
++        self.assertFalse(scheduler.flush(.02))
++        # An unfinished send must not appear as a successful latency sample.
++        self.assertEqual(scheduler.latency_snapshot()['samples'], 0)
++        transport.gate.set()
++        self.assertTrue(scheduler.flush(.5))
++        stats = scheduler.latency_snapshot()
++        self.assertEqual(stats['samples'], 2)
++        self.assertGreaterEqual(stats['queue_p95_ms'], 15)
++        self.assertGreaterEqual(stats['send_p95_ms'], 15)
++
++    def test_latency_snapshot_percentile_expiry_and_sample_bound(self):
++        scheduler, _ = self.make()
++        now = time.monotonic()
++        with scheduler._condition:
++            scheduler._latencies.append((now - 10, 100., 100.))
++            for index in range(1, 101):
++                scheduler._latencies.append((now, index / 1000., index / 2000.))
++        stats = scheduler.latency_snapshot()
++        self.assertEqual(stats['samples'], 100)
++        self.assertAlmostEqual(stats['queue_p95_ms'], 95.)
++        self.assertAlmostEqual(stats['send_p95_ms'], 47.5)
++        with scheduler._condition:
++            for _ in range(600):
++                scheduler._latencies.append((now - 10, 1., 1.))
++            self.assertEqual(len(scheduler._latencies), 512)
++        self.assertEqual(scheduler.latency_snapshot(), {
++            'samples': 0, 'queue_p95_ms': 0., 'send_p95_ms': 0.,
++        })
++
++    def test_latency_samples_reset_on_new_transport(self):
++        scheduler, _ = self.make()
++        scheduler.submit_touch('down', 1, .1, .2)
++        self.assertTrue(scheduler.flush(.5))
++        self.assertEqual(scheduler.latency_snapshot()['samples'], 1)
++        other = FakeTransport()
++        self.addCleanup(other.gate.set)
++        scheduler.bind_transport(other)
++        self.assertEqual(scheduler.latency_snapshot()['samples'], 0)
+ 
+     def test_slow_socket_does_not_block_hook_submissions(self):
+         scheduler, transport = self.make(FakeTransport(blocked=True), capacity=4)
+--- before/test_native_mouse.py
++++ after/test_native_mouse.py
+@@ -82,6 +82,37 @@
+         self.moves.assert_called_once_with(-123, 456)
+         self.errors.assert_not_called()
+ 
++    def test_raw_packets_use_one_read_each_and_reuse_storage(self):
++        self.raw_packet(1, -2)
++        pointer = self.mouse._raw_pointer
++        for _ in range(10):
++            self.mouse._window_proc(200, n.WM_INPUT, 0, 123)
++        self.assertEqual(self.api.GetRawInputData.call_count, 10)
++        self.assertTrue(all(call.args[2] is pointer for call in self.api.GetRawInputData.call_args_list))
++        self.assertEqual(self.moves.call_count, 10)
++
++    def test_failed_read_after_valid_packet_never_replays_previous_delta(self):
++        self.raw_packet(1, -2)
++        self.mouse._window_proc(200, n.WM_INPUT, 0, 123)
++        self.api.GetRawInputData.side_effect = None
++        self.api.GetRawInputData.return_value = 0xFFFFFFFF
++        self.mouse._window_proc(200, n.WM_INPUT, 0, 123)
++        self.moves.assert_called_once_with(1, -2)
++        self.assertEqual(self.api.DefWindowProcW.call_count, 2)
++
++    def test_malformed_header_size_is_ignored(self):
++        self.raw_packet()
++        reader = self.api.GetRawInputData.side_effect
++
++        def malformed(*args):
++            result = reader(*args)
++            ctypes.cast(args[2], ctypes.POINTER(n.RAWINPUT)).contents.header.dwSize = 1
++            return result
++
++        self.api.GetRawInputData.side_effect = malformed
++        self.dispatch_raw()
++        self.moves.assert_not_called()
++
+     def test_raw_absolute_packets_are_not_relative_look_input(self):
+         self.raw_packet(30000, 40000, n.MOUSE_MOVE_ABSOLUTE)
+         self.dispatch_raw()

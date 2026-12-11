@@ -1,0 +1,1249 @@
+{
+  "format": "craft-anything-evidence-bundle",
+  "records": [
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 18,
+        "status": "complete",
+        "total": 18
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_754b131c205259ccc5ea711998628dac913e013f331df5c4fb1cbb02eb0df26d",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\controller-verification.txt"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 100,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\controller-verification.txt"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf16le",
+        "file_size": 2772,
+        "lines": 18,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\controller-verification.txt",
+        "replaced_sequences": 0,
+        "text": "controller.py SHA256: 2a6719fbf55388c966949d451726310c31b430535d615e9335ed5af2d5a19ca6\nPASS Alt held during W-up: engine receives W-down only: [('W', True)]\nPASS Mirror unfocused: mapped keyboard still forwarded and swallowed\nPASS SHIFT/ESC bindings: neither reaches mapping engine\nPASS Two Alt keys, release one: mapping resumes while the other is held\nPASS Repeated F5 keydown: finger mode toggles on then off before key-up\nPASS Window-title collision: selected controller HWND 101 instead of mirror HWND 202\nPASS Passthrough pointer mode: left-button down still swallowed\nPASS Stop while finger held: engine released but _finger_down remains True and no pointer-99 up emitted\nPASS Any non-pointer profile: cursor recentered without checking a look binding exists\nPASS Dead socket object retained: connect returns True without liveness check or reconnect\nPASS One queue slot available: pointer click enqueues down only, drops up; dropped counter= 2\nPASS Reload profile: look_lock and finger_toggle retain old constructor values\nPASS Stale hook loop cleanup uses replacement shared handles, not its local installed handles: [201, 202]\nPASS Send failure: sender logs once and retains failed transport/socket object\n14 offline fixtures passed.\nNo target module import; all Win32 APIs are fake objects.\nNo GUI, OS hooks, ADB, sockets, devices, or business-file writes.\n",
+        "total_lines": 18
+      },
+      "subject": {
+        "kind": "text",
+        "name": "controller-verification.txt",
+        "sha256": "ca1bd76558d6df7ea7538e889dafa8b042d05dfe90bad21ce4832668153f66ad"
+      },
+      "summary": "controller-verification.txt: lines 1–18 of 18 (UTF-16LE)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 18,
+        "status": "complete",
+        "total": 18
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_ef6810371bfdad6940ac8c56f2813755a4bcda796603c179aaf18ce48278c7e7",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\controller-verification.txt"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 200,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\controller-verification.txt"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf16le",
+        "file_size": 2772,
+        "lines": 18,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\controller-verification.txt",
+        "replaced_sequences": 0,
+        "text": "controller.py SHA256: 2a6719fbf55388c966949d451726310c31b430535d615e9335ed5af2d5a19ca6\nPASS Alt held during W-up: engine receives W-down only: [('W', True)]\nPASS Mirror unfocused: mapped keyboard still forwarded and swallowed\nPASS SHIFT/ESC bindings: neither reaches mapping engine\nPASS Two Alt keys, release one: mapping resumes while the other is held\nPASS Repeated F5 keydown: finger mode toggles on then off before key-up\nPASS Window-title collision: selected controller HWND 101 instead of mirror HWND 202\nPASS Passthrough pointer mode: left-button down still swallowed\nPASS Stop while finger held: engine released but _finger_down remains True and no pointer-99 up emitted\nPASS Any non-pointer profile: cursor recentered without checking a look binding exists\nPASS Dead socket object retained: connect returns True without liveness check or reconnect\nPASS One queue slot available: pointer click enqueues down only, drops up; dropped counter= 2\nPASS Reload profile: look_lock and finger_toggle retain old constructor values\nPASS Stale hook loop cleanup uses replacement shared handles, not its local installed handles: [201, 202]\nPASS Send failure: sender logs once and retains failed transport/socket object\n14 offline fixtures passed.\nNo target module import; all Win32 APIs are fake objects.\nNo GUI, OS hooks, ADB, sockets, devices, or business-file writes.\n",
+        "total_lines": 18
+      },
+      "subject": {
+        "kind": "text",
+        "name": "controller-verification.txt",
+        "sha256": "ca1bd76558d6df7ea7538e889dafa8b042d05dfe90bad21ce4832668153f66ad"
+      },
+      "summary": "controller-verification.txt: lines 1–18 of 18 (UTF-16LE)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 339,
+        "status": "complete",
+        "total": 339
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_ffcbf46fe74a9b285c21e63a4671295c8e5de59d10e99625532eee03cbb3511a",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\controller-fixtures.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 2000,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\controller-fixtures.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 12184,
+        "lines": 339,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\controller-fixtures.py",
+        "replaced_sequences": 0,
+        "text": "\"\"\"Read-only controller.py regression fixtures for the 2026-12-11 review.\n\nRuns AST-selected methods against fake Win32, transport and engine objects.\nDoes not import controller/mapping/transport, instantiate Tk, install OS hooks,\nrun subprocess/ADB, open sockets, connect devices, or modify business files.\nAll reported behavior is from offline method slices, not live desktop tests.\n\"\"\"\nfrom __future__ import annotations\n\nimport ast\nimport ctypes as real_ctypes\nimport hashlib\nfrom pathlib import Path\nimport queue\nfrom types import SimpleNamespace\nimport time\n\nSOURCE = Path(__file__).resolve().parents[2] / \"controller.py\"\nEXPECTED_SHA256 = \"2a6719fbf55388c966949d451726310c31b430535d615e9335ed5af2d5a19ca6\"\n\n\ndef source_tree() -> ast.Module:\n    raw = SOURCE.read_bytes()\n    assert hashlib.sha256(raw).hexdigest() == EXPECTED_SHA256, (\n        \"controller.py changed since review; re-review this snapshot before interpreting results\"\n    )\n    return ast.parse(raw.decode(\"utf-8\"), filename=str(SOURCE))\n\n\ndef compile_slice(tree: ast.Module, names: set[str], ns: dict, *, extras: set[str] | None = None) -> type:\n    mapper = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == \"Mapper\")\n    methods = [n for n in mapper.body if isinstance(n, ast.FunctionDef) and n.name in names]\n    assert {n.name for n in methods} == names\n    top_level = [\n        n for n in tree.body\n        if isinstance(n, ast.FunctionDef) and n.name in (extras or set())\n    ]\n    module = ast.Module(\n        body=[\n            ast.ImportFrom(module=\"__future__\", names=[ast.alias(name=\"annotations\")], level=0),\n            *top_level,\n            ast.ClassDef(name=\"Slice\", bases=[], keywords=[], body=methods, decorator_list=[]),\n        ],\n        type_ignores=[],\n    )\n    ast.fix_missing_locations(module)\n    exec(compile(module, str(SOURCE) + \" [offline AST slices]\", \"exec\"), ns)\n    return ns[\"Slice\"]\n\n\ndef verify_input_paths(tree: ast.Module) -> None:\n    class CtypesProxy:\n        def cast(self, value, typ):\n            return SimpleNamespace(contents=value)\n\n        def POINTER(self, typ):\n            return typ\n\n        def __getattr__(self, key):\n            # Only create_unicode_buffer is needed from ctypes by this slice.\n            assert key == \"create_unicode_buffer\", key\n            return getattr(real_ctypes, key)\n\n    class FakeWin:\n        def __init__(self):\n            self.windows = [(101, \"USB Mapper · Windows 控制端\"), (202, \"USB Mapper Preview\")]\n            self.warps = []\n            self.unhooks = []\n\n        def EnumWindows(self, callback, arg):\n            for handle, _ in self.windows:\n                if not callback(handle, arg):\n                    break\n\n        def GetWindowTextLengthW(self, handle):\n            return len(dict(self.windows)[handle])\n\n        def GetWindowTextW(self, handle, buffer, size):\n            buffer.value = dict(self.windows)[handle]\n            return len(buffer.value)\n\n        def IsWindowVisible(self, handle):\n            return True\n\n        def SetCursorPos(self, x, y):\n            self.warps.append((x, y))\n            return True\n\n        def UnhookWindowsHookEx(self, handle):\n            self.unhooks.append(handle)\n            return True\n\n        def PostThreadMessageW(self, *args):\n            return True\n\n    win = FakeWin()\n    ns = {\n        \"ctypes\": CtypesProxy(), \"KBDLLHOOKSTRUCT\": object, \"MSLLHOOKSTRUCT\": object,\n        \"USER32\": win, \"WNDENUMPROC\": lambda fn: fn, \"time\": time,\n    }\n    for node in tree.body:\n        if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):\n            try:\n                ns[node.targets[0].id] = ast.literal_eval(node.value)\n            except (ValueError, TypeError):\n                pass\n    ns[\"VK_NAMES\"].update({k: chr(k) for k in range(65, 91)})\n    Slice = compile_slice(\n        tree,\n        {\"_keyboard_callback\", \"_mouse_callback\", \"_handle_mouse_move\", \"find_mirror_hwnd\",\n         \"stop_hooks\", \"panic_release\", \"toggle_finger_mode\", \"set_profile\"},\n        ns,\n        extras={\"mouse_button_name\", \"is_mouse_down\"},\n    )\n\n    class Engine:\n        def __init__(self):\n            self.keys = []\n            self.moves = []\n            self.releases = 0\n\n        def key(self, name, down):\n            self.keys.append((name, down))\n\n        def mouse(self, dx, dy):\n            self.moves.append((dx, dy))\n\n        def release_all(self):\n            self.releases += 1\n\n    def dummy():\n        obj = Slice()\n        obj.profile = {\"bindings\": {\"W\": {}, \"SHIFT\": {}, \"ESC\": {}}}\n        obj.mapping = Engine()\n        obj._last_key_at = 0\n        obj.trace_keys = False\n        obj._mod_ctrl = obj._mod_alt = obj._mod_shift = False\n        obj._finger_hotkey = 0x74\n        obj.capture_input = True\n        obj.keyboard_hook = 11\n        obj.mouse_hook = 12\n        obj._call_next = lambda *args: 0\n        obj._log_key_event = lambda *args: None\n        obj.log = lambda *args: None\n        obj.finger_mode = False\n        obj._finger_down = False\n        obj._finger_pos = (.3, .4)\n        obj._queue_touch = lambda *args: None\n        return obj\n\n    def key(obj, vk, down):\n        return obj._keyboard_callback(\n            0, ns[\"WM_KEYDOWN\"] if down else ns[\"WM_KEYUP\"], SimpleNamespace(vkCode=vk),\n        )\n\n    obj = dummy()\n    key(obj, 0x57, True); key(obj, 0xA4, True); key(obj, 0x57, False); key(obj, 0xA4, False)\n    assert obj.mapping.keys == [(\"W\", True)]\n    print(\"PASS Alt held during W-up: engine receives W-down only:\", obj.mapping.keys)\n\n    obj = dummy()\n    obj._mirror_is_foreground = lambda: False\n    key(obj, 0x57, True)\n    assert obj.mapping.keys == [(\"W\", True)]\n    print(\"PASS Mirror unfocused: mapped keyboard still forwarded and swallowed\")\n\n    obj = dummy()\n    key(obj, 0xA0, True); key(obj, 0xA0, False); key(obj, 0x1B, True)\n    assert not obj.mapping.keys\n    print(\"PASS SHIFT/ESC bindings: neither reaches mapping engine\")\n\n    obj = dummy()\n    key(obj, 0xA4, True); key(obj, 0xA5, True); key(obj, 0xA4, False); key(obj, 0x57, True)\n    assert obj.mapping.keys == [(\"W\", True)]\n    print(\"PASS Two Alt keys, release one: mapping resumes while the other is held\")\n\n    obj = dummy()\n    key(obj, 0x74, True)\n    state1 = obj.finger_mode\n    key(obj, 0x74, True)\n    assert state1 is True and obj.finger_mode is False\n    print(\"PASS Repeated F5 keydown: finger mode toggles on then off before key-up\")\n\n    obj = dummy()\n    found = obj.find_mirror_hwnd()\n    assert found == 101\n    print(\"PASS Window-title collision: selected controller HWND\", found, \"instead of mirror HWND 202\")\n\n    obj = dummy()\n    obj.pointer_click = True\n    obj.pick_mode = False\n    obj.capture_input = False\n    obj.pointer_to_normalized = lambda *args: (.5, .5)\n    obj.send_pointer_click = lambda *args: None\n    result = obj._mouse_callback(\n        0, ns[\"WM_LBUTTONDOWN\"],\n        SimpleNamespace(pt=SimpleNamespace(x=300, y=300), mouseData=0),\n    )\n    assert result == 1\n    print(\"PASS Passthrough pointer mode: left-button down still swallowed\")\n\n    obj = dummy()\n    obj._finger_down = True\n    touch_events = []\n    obj._queue_touch = lambda *args: touch_events.append(args)\n    obj.stop_event = SimpleNamespace(set=lambda: None)\n    obj._unhook_all = lambda: None\n    obj._flush_sender = lambda **kwargs: None\n    obj.hook_thread_id = None\n    obj.hook_thread = None\n    obj.last_mouse = (1, 1)\n    obj.stop_hooks()\n    assert obj._finger_down is True and not touch_events and obj.mapping.releases == 1\n    print(\"PASS Stop while finger held: engine released but _finger_down remains True and no pointer-99 up emitted\")\n\n    obj = dummy()\n    obj.look_lock = True\n    obj.last_mouse = (100, 100)\n    obj.pointer_click = False\n    obj._mirror_is_foreground = lambda: True\n    obj._mirror_client_geometry = lambda: (0, 0, 800, 600)\n    obj._handle_mouse_move((101, 100))\n    assert win.warps[-1] == (400, 300)\n    print(\"PASS Any non-pointer profile: cursor recentered without checking a look binding exists\")\n\n\ndef verify_recovery_paths(tree: ast.Module) -> None:\n    class FakeWin:\n        def __init__(self):\n            self.installs = 0\n            self.unhooks = []\n            self.owner = None\n\n        def SetWindowsHookExW(self, *args):\n            self.installs += 1\n            return 100 + self.installs\n\n        def GetMessageW(self, *args):\n            # Simulate a replacement generation overwriting shared handles while\n            # the old hook-loop invocation is still in progress.\n            self.owner.keyboard_hook = 201\n            self.owner.mouse_hook = 202\n            return 0\n\n        def UnhookWindowsHookEx(self, handle):\n            self.unhooks.append(handle)\n            return True\n\n    win = FakeWin()\n    ns = {\n        \"queue\": queue, \"ScrcpyControlError\": RuntimeError,\n        \"KeyboardProc\": lambda fn: fn, \"MouseProc\": lambda fn: fn,\n        \"USER32\": win,\n        \"KERNEL32\": SimpleNamespace(GetCurrentThreadId=lambda: 1, GetModuleHandleW=lambda x: 1),\n        \"ctypes\": SimpleNamespace(cast=lambda *args: 0, c_void_p=object, byref=lambda x: x),\n        \"wintypes\": SimpleNamespace(MSG=SimpleNamespace),\n        \"WH_KEYBOARD_LL\": 13, \"WH_MOUSE_LL\": 14,\n        \"MappingEngine\": lambda profile, emit: SimpleNamespace(profile=profile),\n    }\n    Slice = compile_slice(\n        tree, {\"connect\", \"send_pointer_click\", \"set_profile\", \"_hook_loop\", \"_sender_loop\"}, ns,\n    )\n\n    obj = Slice()\n    dead_sock = object()\n    obj.transport = SimpleNamespace(sock=dead_sock)\n    obj._transport_alive = lambda: False\n    assert obj.connect() is True and obj.transport.sock is dead_sock\n    print(\"PASS Dead socket object retained: connect returns True without liveness check or reconnect\")\n\n    obj = Slice()\n    obj.send_queue = queue.Queue(maxsize=1)\n    obj.dropped_events = 0\n    obj.send_pointer_click(.5, .5)\n    assert list(obj.send_queue.queue) == [(\"down\", 99, .5, .5)]\n    print(\"PASS One queue slot available: pointer click enqueues down only, drops up; dropped counter=\", obj.dropped_events)\n\n    obj = Slice()\n    obj.stop_hooks = lambda: None\n    obj._emit_touch = lambda *args: None\n    obj.log = lambda *args: None\n    obj.look_lock = True\n    obj._finger_hotkey = 0x74\n    obj.set_profile({\"mouse\": {\"look_lock\": False}, \"hotkeys\": {\"finger_toggle\": \"F6\"}})\n    assert obj.look_lock is True and obj._finger_hotkey == 0x74\n    print(\"PASS Reload profile: look_lock and finger_toggle retain old constructor values\")\n\n    obj = Slice()\n    win.owner = obj\n    obj._keyboard_callback = lambda *args: 0\n    obj._mouse_callback = lambda *args: 0\n    obj._need_mouse_hook = lambda: True\n    obj.log = lambda *args: None\n    obj.stop_event = SimpleNamespace(is_set=lambda: False)\n    obj._hook_loop()\n    assert win.unhooks == [201, 202]\n    print(\"PASS Stale hook loop cleanup uses replacement shared handles, not its local installed handles:\", win.unhooks)\n\n    class Halt(Exception):\n        pass\n\n    class OnceQueue:\n        def __init__(self):\n            self.first = True\n\n        def get(self):\n            if self.first:\n                self.first = False\n                return (\"down\", 1, .5, .5)\n            raise Halt()\n\n    class BrokenTransport:\n        sock = object()\n\n        def send_touch(self, *args):\n            raise OSError(\"synthetic broken pipe\")\n\n    obj = Slice()\n    obj.transport = BrokenTransport()\n    keep = obj.transport\n    obj.send_queue = OnceQueue()\n    obj._transport_error_reported = False\n    obj.log = lambda *args: None\n    try:\n        obj._sender_loop()\n    except Halt:\n        pass\n    assert obj.transport is keep and obj.transport.sock and obj._transport_error_reported\n    print(\"PASS Send failure: sender logs once and retains failed transport/socket object\")\n\n\nif __name__ == \"__main__\":\n    snapshot = source_tree()\n    print(\"controller.py SHA256:\", EXPECTED_SHA256)\n    verify_input_paths(snapshot)\n    verify_recovery_paths(snapshot)\n    print(\"14 offline fixtures passed.\")\n    print(\"No target module import; all Win32 APIs are fake objects.\")\n    print(\"No GUI, OS hooks, ADB, sockets, devices, or business-file writes.\")\n",
+        "total_lines": 339
+      },
+      "subject": {
+        "kind": "text",
+        "name": "controller-fixtures.py",
+        "sha256": "a3cb5ae8a52446a988d9754abc55526c1620dfb9a7dbf1e8bf503e338bb2cf02"
+      },
+      "summary": "controller-fixtures.py: lines 1–339 of 339 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 55,
+        "status": "complete",
+        "total": 55
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_3a30ff2e4d33e41092f33d3efb591fc6fd1d4fe0126cd512dc6d3b03eebdafce",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\mapping-verification.txt"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 100,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\mapping-verification.txt"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8-bom",
+        "file_size": 6160,
+        "lines": 55,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\mapping-verification.txt",
+        "replaced_sequences": 0,
+        "text": "Read-only mapping review verification; no GUI/ADB/device access.\nCommand: python -B -c \"import sys,unittest; result=unittest.TextTestRunner(stream=sys.stdout,verbosity=2).run(unittest.defaultTestLoader.loadTestsFromNames(['test_mapping','test_jitter'])); sys.exit(not result.wasSuccessful())\"\ntest_default_profile_loads (test_mapping.MappingTests.test_default_profile_loads) ... ok\ntest_hold_stays_down_until_release (test_mapping.MappingTests.test_hold_stays_down_until_release) ... ok\ntest_mouse_look_pointer_one (test_mapping.MappingTests.test_mouse_look_pointer_one) ... ok\ntest_profile_rejects_bad_coordinate (test_mapping.MappingTests.test_profile_rejects_bad_coordinate) ... ok\ntest_release_all_releases_multiple_pointers (test_mapping.MappingTests.test_release_all_releases_multiple_pointers) ... ok\ntest_tap_has_down_and_up (test_mapping.MappingTests.test_tap_has_down_and_up) ... ok\ntest_w_and_d_share_joystick_and_release (test_mapping.MappingTests.test_w_and_d_share_joystick_and_release) ... ok\ntest_hold_emits_moves_over_time (test_jitter.JitterTests.test_hold_emits_moves_over_time) ... ok\ntest_no_jitter_before_tick (test_jitter.JitterTests.test_no_jitter_before_tick) ... ok\ntest_rate_limited_by_hz (test_jitter.JitterTests.test_rate_limited_by_hz) ... ok\ntest_release_all_clears_hold_state (test_jitter.JitterTests.test_release_all_clears_hold_state) ... ok\ntest_release_stops_jitter (test_jitter.JitterTests.test_release_stops_jitter) ... ok\ntest_tap_jitter_stays_within_range (test_jitter.JitterTests.test_tap_jitter_stays_within_range) ... ok\n\n----------------------------------------------------------------------\nRan 13 tests in 0.002s\n\nOK\nUnit test exit code: 0\nCommand: python -B review/2026-12-11/mapping-fixtures.py\n{\n  \"python\": \"3.12.4\",\n  \"root\": \"D:\\\\zuiyou\\\\文档\\\\deepseek-harness\\\\default-workspace\\\\pc-controller\",\n  \"read_only\": true,\n  \"bytecode_writes\": false,\n  \"source_sha256\": {\n    \"mapping.py\": \"8b513182bc661f94229d5885d66c8cd89fa60a906bda4041448bf4c815714993\",\n    \"editor.py\": \"f6d48b4256b577ac1ea456b3884a1d387ad7ded5a5e9e5ab62c78db5c4c5fe9f\",\n    \"test_mapping.py\": \"9ce936b5cf86c589b5c22dd1a0975208e036055613c1cb3927125e4ed292931a\",\n    \"test_jitter.py\": \"43330856cde8e466b3f2267cdc95f5cff67aaa381db0521a281db5626a3834a7\",\n    \"profiles\\\\default.json\": \"459dd8c8004aa947846cfb0a308ec45a6e3bbbeadba193a170074c57373dee69\",\n    \"profiles\\\\desktop.json\": \"b9401b7a27ff3268d5e15340ba80b261672bcf1b688e6892135a699a1a2ff1c0\"\n  }\n}\n{\"case\": \"mouse_partition_invariance\", \"input_chunks\": [[400, 0]], \"expected_displacement\": [0.36, 0.0], \"observed_displacement\": [0.7, 0.0], \"contract_holds\": false, \"look_active\": false, \"look_pointer_in_active_ids\": true}\n{\"case\": \"mouse_partition_invariance\", \"input_chunks\": [[300, 0], [100, 0]], \"expected_displacement\": [0.36, 0.0], \"observed_displacement\": [0.44, 0.0], \"contract_holds\": false, \"look_active\": false, \"look_pointer_in_active_ids\": true}\n{\"case\": \"mouse_partition_invariance\", \"input_chunks\": [[100, 0], [100, 0], [100, 0], [100, 0]], \"expected_displacement\": [0.36, 0.0], \"observed_displacement\": [0.44, 0.0], \"contract_holds\": false, \"look_active\": false, \"look_pointer_in_active_ids\": true}\n{\"case\": \"mouse_partition_invariance\", \"input_chunks\": [[200, 100], [200, 100]], \"expected_displacement\": [0.36, 0.18], \"observed_displacement\": [0.53, 0.27], \"contract_holds\": false, \"look_active\": false, \"look_pointer_in_active_ids\": true}\n{\"case\": \"mouse_partition_invariance\", \"input_chunks\": [[400, 200]], \"expected_displacement\": [0.36, 0.18], \"observed_displacement\": [0.7, 0.36], \"contract_holds\": false, \"look_active\": false, \"look_pointer_in_active_ids\": true}\n{\"case\": \"mouse_release_resume\", \"events_after_resume\": [[\"down\", 1, 0.6, 0.5], [\"move\", 1, 0.8709, 0.5]], \"expected_move_x\": 0.6009, \"observed_move_x\": 0.8709, \"contract_holds\": false}\n{\"case\": \"look_state_after_boundary\", \"state_after_reset\": {\"look_active\": false, \"look_pointer_in_active_ids\": true}, \"next_events\": [[\"down\", 1, 0.6, 0.5], [\"move\", 1, 0.95, 0.5], [\"up\", 1, 0.95, 0.5], [\"down\", 1, 0.6, 0.5], [\"move\", 1, 0.6009, 0.5]]}\n{\"case\": \"joystick_radii_at_reference_resolution\", \"results\": {\"W\": {\"target\": [0.164, 0.615], \"pixel_radius\": 101.88}, \"D\": {\"target\": [0.224, 0.735], \"pixel_radius\": 109.56}, \"W+D\": {\"target\": [0.224, 0.615], \"pixel_radius\": 149.6093}, \"W+S\": {\"target\": [0.164, 0.735], \"pixel_radius\": 0.0}}, \"game_speed_measured\": false}\n{\"case\": \"lowercase_key_validation\", \"accepted\": true, \"events\": []}\n{\"case\": \"origin_outside_bounds_validation\", \"accepted\": true, \"events_for_zero_delta\": [[\"down\", 1, 0.99, 0.99], [\"move\", 1, 0.7, 0.7], [\"up\", 1, 0.7, 0.7], [\"down\", 1, 0.99, 0.99], [\"move\", 1, 0.7, 0.7]]}\nJoystick editor fixture uses a fake canvas; no Tk window is created.\n{\"case\": \"edited_joystick_hash_seed\", \"seed\": \"1\", \"centres\": {\"W\": [0.5, 0.5], \"A\": [0.164, 0.735], \"S\": [0.164, 0.735], \"D\": [0.164, 0.735]}, \"down\": [\"down\", 0, 0.5, 0.5], \"target\": [\"move\", 0, 0.5, 0.38]}\n{\"case\": \"edited_joystick_hash_seed\", \"seed\": \"2\", \"centres\": {\"W\": [0.5, 0.5], \"A\": [0.164, 0.735], \"S\": [0.164, 0.735], \"D\": [0.164, 0.735]}, \"down\": [\"down\", 0, 0.164, 0.735], \"target\": [\"move\", 0, 0.164, 0.615]}\n{\"case\": \"edited_joystick_hash_seed\", \"seed\": \"3\", \"centres\": {\"W\": [0.5, 0.5], \"A\": [0.164, 0.735], \"S\": [0.164, 0.735], \"D\": [0.164, 0.735]}, \"down\": [\"down\", 0, 0.164, 0.735], \"target\": [\"move\", 0, 0.164, 0.615]}\n{\"case\": \"edited_joystick_hash_seed\", \"seed\": \"4\", \"centres\": {\"W\": [0.5, 0.5], \"A\": [0.164, 0.735], \"S\": [0.164, 0.735], \"D\": [0.164, 0.735]}, \"down\": [\"down\", 0, 0.5, 0.5], \"target\": [\"move\", 0, 0.5, 0.38]}\n{\"case\": \"edited_joystick_hash_seed\", \"seed\": \"5\", \"centres\": {\"W\": [0.5, 0.5], \"A\": [0.164, 0.735], \"S\": [0.164, 0.735], \"D\": [0.164, 0.735]}, \"down\": [\"down\", 0, 0.164, 0.735], \"target\": [\"move\", 0, 0.164, 0.615]}\n{\"case\": \"edited_joystick_hash_seed\", \"seed\": \"6\", \"centres\": {\"W\": [0.5, 0.5], \"A\": [0.164, 0.735], \"S\": [0.164, 0.735], \"D\": [0.164, 0.735]}, \"down\": [\"down\", 0, 0.164, 0.735], \"target\": [\"move\", 0, 0.164, 0.615]}\nOFFLINE FIXTURES COMPLETED\nFixture exit code: 0\n",
+        "total_lines": 55
+      },
+      "subject": {
+        "kind": "text",
+        "name": "mapping-verification.txt",
+        "sha256": "7a9562f9609c68b7ba6f4ae15426f8c1c1c2a918cd86a1f314dab156436985b8"
+      },
+      "summary": "mapping-verification.txt: lines 1–55 of 55 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 178,
+        "status": "complete",
+        "total": 178
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_8d49656e779eef20b2ab3260394bdbeb2d6932fb19b0099ff86479c56c123c25",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\mapping-fixtures.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 220,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\mapping-fixtures.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 6556,
+        "lines": 178,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\mapping-fixtures.py",
+        "replaced_sequences": 0,
+        "text": "\"\"\"Read-only, offline characterization fixtures for the 2026-12-11 review.\n\nRun from any directory with: python -B review/2026-12-11/mapping-fixtures.py\nThis script creates no GUI, starts no ADB/device connection, and writes no files.\nThe reported failures characterize the reviewed baseline, rather than asserting\nthat game-side movement speed or camera angle has been measured.\n\"\"\"\nfrom __future__ import annotations\n\nimport copy\nimport hashlib\nimport json\nimport math\nimport os\nfrom pathlib import Path\nimport subprocess\nimport sys\nfrom types import SimpleNamespace\n\nsys.dont_write_bytecode = True\nROOT = Path(__file__).resolve().parents[2]\nsys.path.insert(0, str(ROOT))\n\nfrom mapping import MappingEngine, validate_profile\n\n\ndef profile():\n    return json.loads((ROOT / \"profiles\" / \"default.json\").read_text(encoding=\"utf-8\"))\n\n\ndef make(source=None):\n    events = []\n    engine = MappingEngine(copy.deepcopy(profile() if source is None else source),\n                           lambda *event: events.append(event))\n    return engine, events\n\n\ndef displacement(events):\n    \"\"\"Sum movement within strokes; ignore duplicate downs like transport.py.\"\"\"\n    position = None\n    dx = dy = 0.0\n    for action, pointer_id, x, y in events:\n        if pointer_id != MappingEngine.LOOK_ID:\n            continue\n        if action == \"down\" and position is None:\n            position = (x, y)\n        elif action == \"move\" and position is not None:\n            dx += x - position[0]\n            dy += y - position[1]\n            position = (x, y)\n        elif action == \"up\":\n            position = None\n    return [round(dx, 6), round(dy, 6)]\n\n\ndef edited_joystick_profile():\n    # Importing this module does not instantiate Tk or start its main loop.\n    from editor import KeyEditor\n\n    class FakeCanvas:\n        def coords(self, *args):\n            pass\n\n    state = SimpleNamespace(\n        profile=profile(), drag_key=\"W\", canvas=FakeCanvas(),\n        marks={\"W\": 1}, labels={\"W\": 2},\n        _to_norm=lambda x, y: (0.5, 0.5),\n        _to_canvas=lambda x, y: (x, y),\n    )\n    KeyEditor._on_drag(state, SimpleNamespace(x=500, y=500))\n    validate_profile(state.profile)\n    return state.profile\n\n\ndef seed_child():\n    source = edited_joystick_profile()\n    engine, events = make(source)\n    engine.key(\"W\", True)\n    print(json.dumps({\n        \"case\": \"edited_joystick_hash_seed\",\n        \"seed\": os.environ.get(\"PYTHONHASHSEED\"),\n        \"centres\": {key: [b[\"x\"], b[\"y\"]]\n                    for key, b in source[\"bindings\"].items()\n                    if b.get(\"kind\") == \"joystick\"},\n        \"down\": events[0], \"target\": events[-1],\n    }, ensure_ascii=False), flush=True)\n\n\ndef main():\n    print(json.dumps({\n        \"python\": sys.version.split()[0], \"root\": str(ROOT),\n        \"read_only\": True, \"bytecode_writes\": False,\n        \"source_sha256\": {\n            str(relative): hashlib.sha256((ROOT / relative).read_bytes()).hexdigest()\n            for relative in [Path(\"mapping.py\"), Path(\"editor.py\"),\n                             Path(\"test_mapping.py\"), Path(\"test_jitter.py\"),\n                             Path(\"profiles/default.json\"), Path(\"profiles/desktop.json\")]\n        },\n    }, ensure_ascii=False, indent=2), flush=True)\n\n    for chunks in [[(400, 0)], [(300, 0), (100, 0)],\n                   [(100, 0)] * 4, [(200, 100), (200, 100)], [(400, 200)]]:\n        engine, events = make()\n        for dx, dy in chunks:\n            engine.mouse(dx, dy)\n        expected = [round(sum(p[axis] for p in chunks) * 0.0009, 6)\n                    for axis in (0, 1)]\n        observed = displacement(events)\n        print(json.dumps({\n            \"case\": \"mouse_partition_invariance\", \"input_chunks\": chunks,\n            \"expected_displacement\": expected, \"observed_displacement\": observed,\n            \"contract_holds\": observed == expected,\n            \"look_active\": engine.look_active,\n            \"look_pointer_in_active_ids\": 1 in engine.active_ids,\n        }), flush=True)\n\n    engine, events = make()\n    engine.mouse(300, 0)\n    engine.release_all()\n    start = len(events)\n    engine.mouse(1, 0)\n    print(json.dumps({\n        \"case\": \"mouse_release_resume\", \"events_after_resume\": events[start:],\n        \"expected_move_x\": 0.6009, \"observed_move_x\": events[-1][2],\n        \"contract_holds\": math.isclose(events[-1][2], 0.6009, abs_tol=1e-12),\n    }), flush=True)\n\n    engine, events = make()\n    engine.mouse(400, 0)\n    state_after_reset = {\"look_active\": engine.look_active,\n                         \"look_pointer_in_active_ids\": 1 in engine.active_ids}\n    start = len(events)\n    engine.mouse(1, 0)\n    print(json.dumps({\n        \"case\": \"look_state_after_boundary\", \"state_after_reset\": state_after_reset,\n        \"next_events\": events[start:],\n    }), flush=True)\n\n    results = {}\n    for keys in [(\"W\",), (\"D\",), (\"W\", \"D\"), (\"W\", \"S\")]:\n        engine, events = make()\n        for key in keys:\n            engine.key(key, True)\n        target = events[-1][2:]\n        px = (target[0] - 0.164) * 1826\n        py = (target[1] - 0.735) * 849\n        results[\"+\".join(keys)] = {\"target\": target,\n                                   \"pixel_radius\": round(math.hypot(px, py), 4)}\n    print(json.dumps({\"case\": \"joystick_radii_at_reference_resolution\",\n                      \"results\": results,\n                      \"game_speed_measured\": False}), flush=True)\n\n    lower = {\"bindings\": {\"space\": {\"x\": 0.5, \"y\": 0.5}}}\n    engine, events = make(lower)\n    engine.key(\"space\", True)\n    print(json.dumps({\"case\": \"lowercase_key_validation\", \"accepted\": True,\n                      \"events\": events}), flush=True)\n\n    outside = {\"bindings\": {\"SPACE\": {\"x\": 0.5, \"y\": 0.5}},\n               \"mouse\": {\"origin\": [0.99, 0.99], \"bounds\": [0.3, 0.3, 0.7, 0.7]}}\n    engine, events = make(outside)\n    engine.mouse(0, 0)\n    print(json.dumps({\"case\": \"origin_outside_bounds_validation\", \"accepted\": True,\n                      \"events_for_zero_delta\": events}), flush=True)\n\n    print(\"Joystick editor fixture uses a fake canvas; no Tk window is created.\", flush=True)\n    for seed in (1, 2, 3, 4, 5, 6):\n        child_env = dict(os.environ, PYTHONHASHSEED=str(seed), PYTHONDONTWRITEBYTECODE=\"1\")\n        subprocess.run([sys.executable, \"-B\", str(Path(__file__).resolve()), \"--seed-child\"],\n                       env=child_env, check=True)  # Inherit stdio; no pipe or device.\n    print(\"OFFLINE FIXTURES COMPLETED\", flush=True)\n\n\nif __name__ == \"__main__\":\n    if sys.argv[1:] == [\"--seed-child\"]:\n        seed_child()\n    else:\n        main()\n",
+        "total_lines": 178
+      },
+      "subject": {
+        "kind": "text",
+        "name": "mapping-fixtures.py",
+        "sha256": "d43fb0edb230147d9309fb8d4047c5c055859838ca758ce9cfb716073dfe3229"
+      },
+      "summary": "mapping-fixtures.py: lines 1–178 of 178 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 20,
+        "status": "complete",
+        "total": 20
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_47eef87b19821d3048209195427fa206520194fcddd4dbfc702d8aa7fc13c27c",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\market-sources.md"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 120,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\market-sources.md"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 3358,
+        "lines": 20,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\market-sources.md",
+        "replaced_sequences": 0,
+        "text": "# 模拟器对标资料与适配边界\n\n核验日期：2026-12-11。以下是官方公开行为，不代表取得了这些产品的内部实现。公开教程可能持续更新；scrcpy 资料特意固定到本项目使用的 v3.3.3。\n\n| 官方来源 | 已核实公开行为 | 对本项目的适配建议 |\n| --- | --- | --- |\n| [BlueStacks 5 高级控件设置](https://support.bluestacks.com/hc/en-us/articles/360058638032-Advanced-settings-for-key-controls-in-BlueStacks-5) | 射击控件含 Start/Stop、按住 Suspend 临时释放光标、X/Y 独立灵敏度、鼠标加速度、触点复位频率；D-pad 有半径、死区及两档速度修饰键 | 将已有 Alt 临时脱出和 F5 模式改成完整状态切换；加视角属性面板和成组摇杆。先修正确性，再调参数 |\n| [MuMu Windows 键鼠键位编辑教程](https://mumu.163.com/help/20230112/35047_1062971.html) | 双击添加点击键，右键选择控件；拖方向控件大小；反向后按覆盖可选；准星有效矩形、1~200%灵敏度和自动复位；冲突或缺键值时阻止保存；另支持连击、路径滑动和技能施法 | 编辑器增加真实按键录入、保留键/热键冲突校验、WASD共用中心/半径、视角范围可视化；按游戏需求逐步扩充原语 |\n| [雷电按键设置教程](https://help.ldmnq.com/docs/QYf2Ln) | 每游戏多套方案；游戏画面上显示/隐藏按键提醒；视角/准星/扳机配合；侧键及滚轮，双指缩放 | 本地方案库、按游戏/方向/设备选择、覆盖层提示独立开关；保留F12急停，不照搬竞品的同名快捷键 |\n| [BlueStacks 5 创建与编辑控件](https://support.bluestacks.com/hc/en-us/articles/360058928871-How-to-create-and-edit-controls-in-BlueStacks-5) | 拖放控件、按下新键改绑定、高级属性、重置、方案新建/重命名/复制/导入导出与切换 | 在当前JSON之上做本地模板与用户副本，先做版本迁移、备份和导入校验，再考虑分享服务 |\n| [scrcpy v3.3.3 视频文档](https://github.com/Genymobile/scrcpy/blob/v3.3.3/doc/video.md) | 支持max-size、max-fps、video-bit-rate、video-codec、编码器选择、print-fps；默认无额外视频缓冲；编码失败可自动降低分辨率 | 提供低延迟/均衡/画质预设，但必须先解决独立控制server的设备坐标与编码帧坐标变换；帧率上限与实际帧率分开显示 |\n| [scrcpy v3.3.3 开发说明](https://github.com/Genymobile/scrcpy/blob/v3.3.3/doc/develop.md) | 控制通道双向：输入发往设备，设备剪贴板变化可回传；控制消息在独立线程串行发送；协议是内部协议并要求同版本 | 所有命令交给同一写入线程；不使用剪贴板时显式关闭autosync，使用时解析DeviceMessage而非只peek；升级scrcpy时跑固定版本协议契约测试 |\n\n优先级建议：\n\n1. P0：输入和触点生命周期、协议契约、正确暂停/释放、断线重连、配置冲突检测。\n2. P1：视角校准、WASD组控件、方案管理、一键连接和设备选择、性能预设与可观测性。\n3. P2：滚轮滑动、按需连击/技能拖放、手柄、录制等扩展。\n\n此项目的优势是利用真实手机运行应用。适合借鉴模拟器的输入与编辑体验；当前优化路线集中于PC控制端、通信协议、坐标和会话管理。\n",
+        "total_lines": 20
+      },
+      "subject": {
+        "kind": "text",
+        "name": "market-sources.md",
+        "sha256": "7b33681501a6d41e5e956d709f3bc8b056d9890e91aa785a1b5814d81c390ad2"
+      },
+      "summary": "market-sources.md: lines 1–20 of 20 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 108,
+        "status": "complete",
+        "total": 108
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_1beeaacffb73d9f977bc0ac79e7f2f6d117189ebb271ae47ecdcac7077351eb0",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\profiles\\default.json"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 130,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\profiles\\default.json"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 1949,
+        "lines": 108,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\profiles\\default.json",
+        "replaced_sequences": 0,
+        "text": "{\n  \"name\": \"暗区突围 / 横屏 FPS\",\n  \"screen\": {\n    \"orientation\": \"landscape\",\n    \"notes\": \"按 1826x849 截图量取。跳跃键截图里未识别，SPACE 先用占位坐标，请用「拾取坐标」点一下游戏里的跳跃键替换。\"\n  },\n  \"mouse\": {\n    \"origin\": [\n      0.6,\n      0.5\n    ],\n    \"sensitivity\": 0.0009,\n    \"bounds\": [\n      0.3,\n      0.15,\n      0.95,\n      0.88\n    ],\n    \"look\": true\n  },\n  \"bindings\": {\n    \"W\": {\n      \"kind\": \"joystick\",\n      \"x\": 0.164,\n      \"y\": 0.735,\n      \"to_x\": 0.164,\n      \"to_y\": 0.615\n    },\n    \"A\": {\n      \"kind\": \"joystick\",\n      \"x\": 0.164,\n      \"y\": 0.735,\n      \"to_x\": 0.104,\n      \"to_y\": 0.735\n    },\n    \"S\": {\n      \"kind\": \"joystick\",\n      \"x\": 0.164,\n      \"y\": 0.735,\n      \"to_x\": 0.164,\n      \"to_y\": 0.855\n    },\n    \"D\": {\n      \"kind\": \"joystick\",\n      \"x\": 0.164,\n      \"y\": 0.735,\n      \"to_x\": 0.224,\n      \"to_y\": 0.735\n    },\n    \"MOUSE_LEFT\": {\n      \"kind\": \"hold\",\n      \"x\": 0.849,\n      \"y\": 0.753,\n      \"jitter\": 0.0025,\n      \"jitter_hz\": 10\n    },\n    \"MOUSE_RIGHT\": {\n      \"kind\": \"hold\",\n      \"x\": 0.942,\n      \"y\": 0.537\n    },\n    \"MOUSE_4\": {\n      \"kind\": \"tap\",\n      \"x\": 0.873,\n      \"y\": 0.352\n    },\n    \"SHIFT\": {\n      \"kind\": \"hold\",\n      \"x\": 0.843,\n      \"y\": 0.6026\n    },\n    \"C\": {\n      \"kind\": \"tap\",\n      \"x\": 0.839,\n      \"y\": 0.918\n    },\n    \"R\": {\n      \"kind\": \"tap\",\n      \"x\": 0.769,\n      \"y\": 0.823\n    },\n    \"G\": {\n      \"kind\": \"tap\",\n      \"x\": 0.6555,\n      \"y\": 0.9022\n    },\n    \"SPACE\": {\n      \"kind\": \"tap\",\n      \"x\": 0.9437,\n      \"y\": 0.6991\n    },\n    \"X\": {\n      \"kind\": \"tap\",\n      \"x\": 0.939,\n      \"y\": 0.352\n    },\n    \"Z\": {\n      \"kind\": \"tap\",\n      \"x\": 0.916,\n      \"y\": 0.89\n    },\n    \"ESC\": {\n      \"kind\": \"tap\",\n      \"x\": 0.9523,\n      \"y\": 0.0559\n    }\n  }\n}\n",
+        "total_lines": 108
+      },
+      "subject": {
+        "kind": "text",
+        "name": "default.json",
+        "sha256": "459dd8c8004aa947846cfb0a308ec45a6e3bbbeadba193a170074c57373dee69"
+      },
+      "summary": "default.json: lines 1–108 of 108 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 15,
+        "status": "complete",
+        "total": 15
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_7922d837286fcecc1c7091fd2550e9ec746774e78df3c43e86b9c5f3d3ea62ce",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\verification.txt"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 80,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\verification.txt"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf16le",
+        "file_size": 2430,
+        "lines": 15,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\verification.txt",
+        "replaced_sequences": 0,
+        "text": "Offline review reproduction; Python 3.12.4\nsha256 controller.py 2a6719fbf55388c966949d451726310c31b430535d615e9335ed5af2d5a19ca6\nsha256 mapping.py 8b513182bc661f94229d5885d66c8cd89fa60a906bda4041448bf4c815714993\nsha256 transport.py 837dd878b53d4a7f1433d2a664c4edc13fbd0e5b6a68375e11ab03b57d0e103f\nsha256 editor.py f6d48b4256b577ac1ea456b3884a1d387ad7ded5a5e9e5ab62c78db5c4c5fe9f\nsha256 profiles/default.json 459dd8c8004aa947846cfb0a308ec45a6e3bbbeadba193a170074c57373dee69\n[CONFIRMED] Multi-touch contract: wire= [0, 5, 6, 1] server-model active after all up= [2]\n            Server-model Android actions= [0, 5, 6, 6] ; second down/up carry index 0\n[CONFIRMED] Held joystick plus 11 tap ids: server-model active= 10 capacity drops= 4\n[CONFIRMED] Full 8192-event queue discards UP; dropped= 1\n[CONFIRMED] Click pair with one slot left queues DOWN and discards UP\n[CONFIRMED] Failed DOWN leaves local active id; duplicate DOWN reports True with no write\n[CONFIRMED] Normalized endpoint (1,1) encodes (1000,2000) for 1000x2000 extent\n[CONFIRMED] Editor imports PIL, requirements omit Pillow; installed here= True\nAll fixture assertions matched current review findings. No Android runtime claims made.\n",
+        "total_lines": 15
+      },
+      "subject": {
+        "kind": "text",
+        "name": "verification.txt",
+        "sha256": "e33b80251bc0d5bbd55d509dabe13226714ada00d1f1248f7cf07f0aa88f197d"
+      },
+      "summary": "verification.txt: lines 1–15 of 15 (UTF-16LE)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 68,
+        "status": "complete",
+        "total": 68
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_76fa56b1acf123cacf98c9d6cef41ee00ba4dec382634a2c9cf607297dd5d8bf",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\upstream-contract-excerpts.md"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 160,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\upstream-contract-excerpts.md"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 2701,
+        "lines": 68,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\review\\2026-12-11\\upstream-contract-excerpts.md",
+        "replaced_sequences": 0,
+        "text": "# scrcpy 3.3.3 上游控制协议摘录\n\n核验日期：2026-12-11（Asia/Shanghai）。以下为通过 web_fetch 取得的官方固定 tag 源码摘录，非完整源码镜像。仅用于静态协议对照；未在 Android 运行这些摘录。\n\n来源：\n- https://github.com/Genymobile/scrcpy/blob/v3.3.3/server/src/main/java/com/genymobile/scrcpy/control/Controller.java\n- https://github.com/Genymobile/scrcpy/blob/v3.3.3/server/src/main/java/com/genymobile/scrcpy/control/PointersState.java\n- 原始文本分别位于以上 URL 对应的 raw.githubusercontent.com 路径。\n\n## Controller.injectTouch：触点回收条件\n\n```java\npointer.setUp(action == MotionEvent.ACTION_UP);\n```\n\n`ACTION_UP` = 1，`ACTION_POINTER_UP` = 6。客户端直接传 6 时，此条件为 false。\n\n## Controller.injectTouch：服务端生成多指动作和索引\n\n```java\nint pointerCount = pointersState.update(pointerProperties, pointerCoords);\nif (pointerCount == 1) {\n    if (action == MotionEvent.ACTION_DOWN) {\n        lastTouchDown = now;\n    }\n} else {\n    // secondary pointers must use ACTION_POINTER_* ORed with the pointerIndex\n    if (action == MotionEvent.ACTION_UP) {\n        action = MotionEvent.ACTION_POINTER_UP | (pointerIndex << MotionEvent.ACTION_POINTER_INDEX_SHIFT);\n    } else if (action == MotionEvent.ACTION_DOWN) {\n        action = MotionEvent.ACTION_POINTER_DOWN | (pointerIndex << MotionEvent.ACTION_POINTER_INDEX_SHIFT);\n    }\n}\n```\n\n因此控制协议客户端应发送原始 down=0、move=2、up=1，并交由服务端按 pointer id 维护索引；直接传裸 5/6 会绕开转换逻辑。\n\n## PointersState：容量和回收\n\n```java\npublic static final int MAX_POINTERS = 10;\n\nprivate void cleanUp() {\n    for (int i = pointers.size() - 1; i >= 0; --i) {\n        Pointer pointer = pointers.get(i);\n        if (pointer.isUp()) {\n            pointers.remove(i);\n        }\n    }\n}\n```\n\n`update()` 在准备本次事件后调用 `cleanUp()`。结合前述条件，输入动作 6 不会让服务端删除相应触点。多次按钮 tap 使用不同 pointer id 时可能耗尽服务端 10 指容量。\n\n## 无视频控制 server 的坐标分支\n\n```java\nif (displayData != null) {\n    point = displayData.positionMapper.map(position);\n    // ...\n} else {\n    // No display, use the raw coordinates\n    point = position.getPoint();\n    targetDisplayId = displayId;\n}\n```\n\n本项目独立控制 server 以 video=false 启动，因此不能直接把另一个视频 server 的编码帧尺寸当作通用设备坐标空间。当前无缩放参数时可能只有编码对齐造成的小误差；若后续添加 --max-size、裁剪或旋转，必须先显式建立视频→设备坐标变换。\n",
+        "total_lines": 68
+      },
+      "subject": {
+        "kind": "text",
+        "name": "upstream-contract-excerpts.md",
+        "sha256": "bfbc3a0d4b366e5ab97c9b42f8a5125e0cea2a17e5c4fa4c2181bfd3406f4837"
+      },
+      "summary": "upstream-contract-excerpts.md: lines 1–68 of 68 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 24,
+        "next_offset": 1134,
+        "status": "partial",
+        "total": 1525
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_33c26326a34e01ac8615d9a0ff5ee58d548873e94ad89fc28b2b4e796e13133d",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 24,
+        "offset": 1110,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 65964,
+        "lines": 24,
+        "more": true,
+        "offset": 1110,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py",
+        "replaced_sequences": 0,
+        "text": "        \"\"\"Never swallow mouse movement: a swallowed move locks the user out.\n\n        Look control only runs while the mirror window is the foreground\n        window, and holding Alt temporarily releases the cursor so the user can\n        still reach other windows and the close button.\n        \"\"\"\n        if self.finger_mode:\n            if self._finger_down:\n                normalized = self.pointer_to_normalized(*point)\n                if normalized:\n                    self._finger_pos = normalized\n                    self._queue_touch(\"move\", 99, *normalized)\n            self.last_mouse = point\n            return\n        if self.pointer_click:\n            self.last_mouse = point\n            return\n        if not self._mirror_is_foreground():\n            self.last_mouse = point\n            return\n        user32 = USER32\n        if self._mod_alt:\n            self.last_mouse = point\n            return\n",
+        "total_lines": 1525
+      },
+      "subject": {
+        "kind": "text",
+        "name": "controller.py",
+        "sha256": "2a6719fbf55388c966949d451726310c31b430535d615e9335ed5af2d5a19ca6"
+      },
+      "summary": "controller.py: lines 1111–1134 of 1525 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 26,
+        "next_offset": 782,
+        "status": "partial",
+        "total": 1525
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_e67223b850eff20cfeadb07a341789d7b07e9a0240db86b6846462b393b857a6",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 26,
+        "offset": 756,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 65964,
+        "lines": 26,
+        "more": true,
+        "offset": 756,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py",
+        "replaced_sequences": 0,
+        "text": "    def stop_hooks(self) -> None:\n        self.stop_event.set()\n        # Unhook first: this is the only thing that actually returns input.\n        self._unhook_all()\n        try:\n            self.mapping.release_all()\n        except Exception:\n            pass\n        self._flush_sender(timeout=0.3)\n        self.last_mouse = None\n        self._mod_ctrl = self._mod_alt = self._mod_shift = False\n        if self.hook_thread_id:\n            USER32.PostThreadMessageW(self.hook_thread_id, WM_QUIT, 0, 0)\n        if self.hook_thread and self.hook_thread.is_alive():\n            self.hook_thread.join(timeout=1)\n        self.hook_thread = None\n        self.hook_thread_id = None\n\n    def disconnect(self) -> None:\n        self.stop_hooks()\n        self._monitor_stop.set()\n        self._monitor = None\n        self.mirror_started = False\n        if self.transport:\n            self.transport.close()\n            self.transport = None\n",
+        "total_lines": 1525
+      },
+      "subject": {
+        "kind": "text",
+        "name": "controller.py",
+        "sha256": "2a6719fbf55388c966949d451726310c31b430535d615e9335ed5af2d5a19ca6"
+      },
+      "summary": "controller.py: lines 757–782 of 1525 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 32,
+        "next_offset": 678,
+        "status": "partial",
+        "total": 1525
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_ac55e76b73673b7060b59a9c844e997027e068275b547453bb393a61fa3fde45",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 32,
+        "offset": 646,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 65964,
+        "lines": 32,
+        "more": true,
+        "offset": 646,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py",
+        "replaced_sequences": 0,
+        "text": "    def set_profile(self, profile: dict[str, Any]) -> None:\n        self.stop_hooks()\n        self.profile = profile\n        self.mapping = MappingEngine(profile, self._emit_touch)\n        self.pointer_click = bool(profile.get(\"mouse\", {}).get(\"pointer_click\", False))\n        self.log(\"鼠标模式：\" + (\"指针模式（移动=不动手机，左键=点鼠标所在位置）\"\n                                 if self.pointer_click else \"摇杆/开火模式（固定键位坐标）\"))\n\n    def _emit_touch(self, action: str, pointer_id: int, x: float, y: float) -> None:\n        # Called from the low-level hook callback: never block here, or Windows\n        # will time out the hook and stop delivering input.\n        try:\n            self.send_queue.put_nowait((action, pointer_id, x, y))\n        except queue.Full:\n            self.dropped_events += 1\n\n    def _ensure_sender(self) -> None:\n        \"\"\"The sender must never die: a dead sender means events queue up\n        forever and the user sees a \"fake capture\" (keys swallowed, phone idle).\n        \"\"\"\n        if self.sender_thread and self.sender_thread.is_alive():\n            return\n        self.sender_thread = threading.Thread(\n            target=self._sender_loop, name=\"usbmapper-sender\", daemon=True,\n        )\n        self.sender_thread.start()\n\n    def _sender_loop(self) -> None:\n        while True:\n            item = self.send_queue.get()\n            if item is None:\n                continue\n",
+        "total_lines": 1525
+      },
+      "subject": {
+        "kind": "text",
+        "name": "controller.py",
+        "sha256": "2a6719fbf55388c966949d451726310c31b430535d615e9335ed5af2d5a19ca6"
+      },
+      "summary": "controller.py: lines 647–678 of 1525 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 68,
+        "next_offset": 241,
+        "status": "partial",
+        "total": 242
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_846087b662e31d266c3cf3c2f21d29cd15e6579d1bed7e33be9b51a9d88e13bc",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\editor.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 68,
+        "offset": 173,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\editor.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 10038,
+        "lines": 68,
+        "more": true,
+        "offset": 173,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\editor.py",
+        "replaced_sequences": 0,
+        "text": "    def _on_drag(self, event) -> None:\n        if not self.drag_key:\n            return\n        binding = self.profile[\"bindings\"][self.drag_key]\n        old_x, old_y = float(binding[\"x\"]), float(binding[\"y\"])\n        nx, ny = self._to_norm(event.x, event.y)\n        binding[\"x\"], binding[\"y\"] = round(nx, 4), round(ny, 4)\n        if binding.get(\"kind\") == \"joystick\":\n            # Move the push target with the stick centre, keeping the direction.\n            binding[\"to_x\"] = round(\n                max(0.0, min(1.0, float(binding[\"to_x\"]) + (binding[\"x\"] - old_x))), 4)\n            binding[\"to_y\"] = round(\n                max(0.0, min(1.0, float(binding[\"to_y\"]) + (binding[\"y\"] - old_y))), 4)\n        cx, cy = self._to_canvas(binding[\"x\"], binding[\"y\"])\n        r = MARK_RADIUS\n        self.canvas.coords(self.marks[self.drag_key], cx - r, cy - r, cx + r, cy + r)\n        self.canvas.coords(self.labels[self.drag_key], cx, cy - r - 9)\n\n    def _on_release(self, event) -> None:\n        self.drag_key = None\n\n    def _on_right_click(self, event) -> None:\n        key, _ = self._hit(event.x, event.y)\n        if not key:\n            return\n        if not messagebox.askyesno(\"删除按键\", f\"删除 {key} ？\", parent=self):\n            return\n        self.profile[\"bindings\"].pop(key, None)\n        for item in (self.marks.pop(key, None), self.labels.pop(key, None)):\n            if item:\n                self.canvas.delete(item)\n\n    def add_key(self) -> None:\n        dialog = AddKeyDialog(self, set(self.profile[\"bindings\"]))\n        if not dialog.result:\n            return\n        name, kind = dialog.result\n        binding: dict[str, Any] = {\"kind\": kind, \"x\": 0.5, \"y\": 0.5}\n        if kind == \"joystick\":\n            binding.update(to_x=0.5, to_y=0.4)\n        self.profile[\"bindings\"][name] = binding\n        self._draw_mark(name, binding)\n\n    # ---------------------------------------------------------------- saving\n    def save(self) -> None:\n        if not self.profile.get(\"bindings\"):\n            messagebox.showwarning(\"保存\", \"至少要有一个按键\", parent=self)\n            return\n        try:\n            from mapping import ProfileError, validate_profile\n\n            for binding in self.profile[\"bindings\"].values():\n                for field in (\"x\", \"y\", \"to_x\", \"to_y\"):\n                    if field in binding:\n                        binding[field] = round(float(binding[field]), 4)\n            validate_profile(self.profile)\n        except (ProfileError, ValueError, TypeError) as exc:\n            messagebox.showerror(\"配置不合法\", str(exc), parent=self)\n            return\n        try:\n            with self.profile_path.open(\"w\", encoding=\"utf-8\") as stream:\n                json.dump(self.profile, stream, ensure_ascii=False, indent=2)\n                stream.write(\"\\n\")\n        except OSError as exc:\n            messagebox.showerror(\"保存失败\", str(exc), parent=self)\n            return\n        if self.on_save:\n            self.on_save(self.profile)\n",
+        "total_lines": 242
+      },
+      "subject": {
+        "kind": "text",
+        "name": "editor.py",
+        "sha256": "f6d48b4256b577ac1ea456b3884a1d387ad7ded5a5e9e5ab62c78db5c4c5fe9f"
+      },
+      "summary": "editor.py: lines 174–241 of 242 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 74,
+        "next_offset": 235,
+        "status": "partial",
+        "total": 249
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_16f6dddee57299e057f51bb26cfdee30e7a27aba713793451deefe4ee39c4d22",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\transport.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 74,
+        "offset": 161,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\transport.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 9607,
+        "lines": 74,
+        "more": true,
+        "offset": 161,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\transport.py",
+        "replaced_sequences": 0,
+        "text": "    def send_touch(self, action: str, pointer_id: int, x: float, y: float) -> bool:\n        \"\"\"Send one normalized touch event using scrcpy's 32-byte packet.\n\n        The wire action is the raw MotionEvent action (0 down, 1 up, 2 move,\n        5 pointer-down, 6 pointer-up). scrcpy's server derives the pointer\n        index from the pointer id and rewrites ACTION_UP/DOWN into\n        ACTION_POINTER_* when several pointers are active.\n        \"\"\"\n        sock = self.sock\n        width = self.video_width\n        height = self.video_height\n        if sock is None or not width or not height:\n            return False\n        with self.lock:\n            if action == \"down\":\n                if pointer_id in self.active:\n                    return True\n                wire_action = self.ACTION_DOWN if not self.active else self.ACTION_POINTER_DOWN\n                self.active.append(pointer_id)\n            elif action == \"up\":\n                if pointer_id not in self.active:\n                    return True\n                last_x, last_y = self.positions.get(pointer_id, (x, y))\n                x, y = last_x, last_y\n                wire_action = self.ACTION_POINTER_UP if len(self.active) > 1 else self.ACTION_UP\n            elif action == \"move\":\n                if pointer_id not in self.active:\n                    wire_action = self.ACTION_DOWN if not self.active else self.ACTION_POINTER_DOWN\n                    self.active.append(pointer_id)\n                else:\n                    wire_action = self.ACTION_MOVE\n            else:\n                raise ValueError(f\"unknown touch action: {action}\")\n            px = max(0, min(width, round(float(x) * width)))\n            py = max(0, min(height, round(float(y) * height)))\n            self.positions[pointer_id] = (float(x), float(y))\n            released = wire_action in (self.ACTION_UP, self.ACTION_POINTER_UP)\n            packet = struct.pack(\n                \">BBQiiHHHII\",\n                self.TYPE_TOUCH,\n                wire_action,\n                pointer_id & 0xFFFFFFFFFFFFFFFF,\n                px,\n                py,\n                width & 0xFFFF,\n                height & 0xFFFF,\n                0 if released else 0xFFFF,\n                0,\n                0,\n            )\n            sock.sendall(packet)\n            if released:\n                self.active.remove(pointer_id)\n                self.positions.pop(pointer_id, None)\n        return True\n\n    def release_all(self) -> None:\n        for pointer_id in list(self.active):\n            try:\n                self.send_touch(\"up\", pointer_id, 0.5, 0.5)\n            except OSError:\n                break\n\n    def close(self) -> None:\n        self.release_all()\n        if self.sock:\n            try:\n                self.sock.shutdown(socket.SHUT_RDWR)\n            except OSError:\n                pass\n            try:\n                self.sock.close()\n            except OSError:\n                pass\n",
+        "total_lines": 249
+      },
+      "subject": {
+        "kind": "text",
+        "name": "transport.py",
+        "sha256": "837dd878b53d4a7f1433d2a664c4edc13fbd0e5b6a68375e11ab03b57d0e103f"
+      },
+      "summary": "transport.py: lines 162–235 of 249 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 3,
+        "status": "complete",
+        "total": 3
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_b48e7d281576e07333f0d1f1fbdb38a508413c9d02aae0f23617be3e22ffe760",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\requirements.txt"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 10,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\requirements.txt"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 175,
+        "lines": 3,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\requirements.txt",
+        "replaced_sequences": 0,
+        "text": "# Windows controller dependencies\n# The MVP intentionally uses only Python standard library.\n# adb.exe and scrcpy.exe are external runtime tools; see ../README-USB-MAPPER.md.\n",
+        "total_lines": 3
+      },
+      "subject": {
+        "kind": "text",
+        "name": "requirements.txt",
+        "sha256": "ce21eb6f76fe71c800b0714d7017ec815e6e8831b81ca1018dd105c9c9e2a79d"
+      },
+      "summary": "requirements.txt: lines 1–3 of 3 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 249,
+        "status": "complete",
+        "total": 249
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_b22dbd9f563dbec9faab4f0ca689c464fc1fcf53565abbd71f158097c6522759",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\transport.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 250,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\transport.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 9607,
+        "lines": 249,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\transport.py",
+        "replaced_sequences": 0,
+        "text": "from __future__ import annotations\n\nimport os\nimport secrets\nimport socket\nimport struct\nimport subprocess\nimport threading\nimport time\nfrom pathlib import Path\nfrom typing import Callable, Mapping\n\n\nclass ScrcpyControlError(RuntimeError):\n    pass\n\n\nclass ScrcpyControlTransport:\n    \"\"\"Minimal scrcpy v3.3.3 control client for multi-touch injection.\n\n    The video window is launched by the normal scrcpy executable separately.\n    This connection runs a second scrcpy server with video/audio disabled and\n    sends only binary control messages over an adb-forwarded local socket.\n\n    An injected touch packet carries the decoded video size. scrcpy drops any\n    positional event whose size does not match the current video size, so the\n    caller must call set_video_size() with the size reported by the mirror\n    window before sending events.\n    \"\"\"\n\n    VERSION = \"3.3.3\"\n    SOCKET_PREFIX = \"scrcpy_\"\n    REMOTE_SERVER = \"/data/local/tmp/usbmapper-scrcpy-server.jar\"\n    TYPE_KEYCODE = 0\n    TYPE_TOUCH = 2\n    ACTION_DOWN = 0\n    ACTION_UP = 1\n    ACTION_MOVE = 2\n    ACTION_POINTER_DOWN = 5\n    ACTION_POINTER_UP = 6\n\n    def __init__(self, adb: str, serial: str, server_path: Path, tcp_port: int,\n                 log: Callable[[str], None],\n                 env: Mapping[str, str] | None = None):\n        self.adb = adb\n        self.serial = serial\n        self.server_path = server_path\n        self.tcp_port = tcp_port\n        self.log = log\n        self.env = dict(env) if env is not None else None\n        self.scid = secrets.randbits(31)\n        self.sock: socket.socket | None = None\n        self.server_process: subprocess.Popen[bytes] | None = None\n        self.video_width: int | None = None\n        self.video_height: int | None = None\n        self.active: list[int] = []\n        self.positions: dict[int, tuple[float, float]] = {}\n        self.lock = threading.Lock()\n        self.forward_created = False\n\n    @property\n    def abstract_socket(self) -> str:\n        return f\"localabstract:{self.SOCKET_PREFIX}{self.scid:08x}\"\n\n    @staticmethod\n    def _pick_free_port() -> int:\n        \"\"\"Pick an ephemeral local port.\n\n        scrcpy's own client reserves 27183..27200; binding a fixed port here\n        made the mirror fall back with \"bind: [10013] ... retrying\", so the\n        control tunnel takes whatever the OS hands out instead.\n        \"\"\"\n        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:\n            probe.bind((\"127.0.0.1\", 0))\n            return int(probe.getsockname()[1])\n\n    @property\n    def ready(self) -> bool:\n        return bool(self.sock and self.video_width and self.video_height)\n\n    def _adb(self, args: list[str], timeout: float = 15,\n             check: bool = True) -> subprocess.CompletedProcess[str]:\n        result = subprocess.run(\n            [self.adb, \"-s\", self.serial, *args],\n            capture_output=True, text=True, encoding=\"utf-8\", errors=\"replace\",\n            timeout=timeout, env=self.env,\n        )\n        if check and result.returncode != 0:\n            raise ScrcpyControlError(result.stderr.strip() or result.stdout.strip() or \"adb command failed\")\n        return result\n\n    def set_video_size(self, width: int, height: int) -> None:\n        with self.lock:\n            self.video_width = int(width)\n            self.video_height = int(height)\n\n    def connect(self) -> None:\n        if not self.server_path.exists():\n            raise ScrcpyControlError(f\"scrcpy server 不存在：{self.server_path}\")\n        if not self.tcp_port:\n            self.tcp_port = self._pick_free_port()\n        self._adb([\"push\", str(self.server_path), self.REMOTE_SERVER], timeout=30)\n        self._adb([\"forward\", f\"tcp:{self.tcp_port}\", self.abstract_socket])\n        self.forward_created = True\n        command = [\n            \"shell\", f\"CLASSPATH={self.REMOTE_SERVER}\", \"app_process\", \"/\",\n            \"com.genymobile.scrcpy.Server\", self.VERSION,\n            f\"scid={self.scid:08x}\",\n            \"video=false\", \"audio=false\", \"control=true\",\n            \"tunnel_forward=true\", \"send_dummy_byte=true\",\n            \"send_device_meta=false\", \"cleanup=false\", \"power_on=false\",\n            # Keep the phone screen on from the server side: the mirror runs\n            # with --no-control, so it cannot ask for stay-awake itself.\n            \"stay_awake=true\", \"log_level=warn\",\n        ]\n        self.server_process = subprocess.Popen(\n            [self.adb, \"-s\", self.serial, *command],\n            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,\n            env=self.env,\n        )\n        deadline = time.monotonic() + 8.0\n        last_error = \"\"\n        while time.monotonic() < deadline:\n            try:\n                sock = socket.create_connection((\"127.0.0.1\", self.tcp_port), timeout=0.5)\n                sock.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)\n                sock.settimeout(2.0)\n                dummy = sock.recv(1)\n                if dummy != b\"\\x00\":\n                    raise ScrcpyControlError(f\"scrcpy 握手字节异常：{dummy!r}\")\n                sock.settimeout(None)\n                self.sock = sock\n                self.log(\"scrcpy control 已连接（只发触控，不含视频）\")\n                return\n            except (OSError, ScrcpyControlError) as exc:\n                last_error = str(exc)\n                time.sleep(0.1)\n        self.close()\n        raise ScrcpyControlError(f\"scrcpy control 连接超时：{last_error}\")\n\n    def send_keycode(self, keycode: int, down: bool = True) -> bool:\n        \"\"\"Inject one Android key event (14-byte packet, type 0).\n\n        Useful for channel checks and for Android-level hotkeys such as BACK\n        (4) or HOME (3), which do not depend on screen coordinates at all.\n        \"\"\"\n        sock = self.sock\n        if sock is None:\n            return False\n        packet = struct.pack(\n            \">BBIII\",\n            self.TYPE_KEYCODE,\n            0 if down else 1,\n            int(keycode),\n            0,\n            0,\n        )\n        with self.lock:\n            sock.sendall(packet)\n        return True\n\n    def send_touch(self, action: str, pointer_id: int, x: float, y: float) -> bool:\n        \"\"\"Send one normalized touch event using scrcpy's 32-byte packet.\n\n        The wire action is the raw MotionEvent action (0 down, 1 up, 2 move,\n        5 pointer-down, 6 pointer-up). scrcpy's server derives the pointer\n        index from the pointer id and rewrites ACTION_UP/DOWN into\n        ACTION_POINTER_* when several pointers are active.\n        \"\"\"\n        sock = self.sock\n        width = self.video_width\n        height = self.video_height\n        if sock is None or not width or not height:\n            return False\n        with self.lock:\n            if action == \"down\":\n                if pointer_id in self.active:\n                    return True\n                wire_action = self.ACTION_DOWN if not self.active else self.ACTION_POINTER_DOWN\n                self.active.append(pointer_id)\n            elif action == \"up\":\n                if pointer_id not in self.active:\n                    return True\n                last_x, last_y = self.positions.get(pointer_id, (x, y))\n                x, y = last_x, last_y\n                wire_action = self.ACTION_POINTER_UP if len(self.active) > 1 else self.ACTION_UP\n            elif action == \"move\":\n                if pointer_id not in self.active:\n                    wire_action = self.ACTION_DOWN if not self.active else self.ACTION_POINTER_DOWN\n                    self.active.append(pointer_id)\n                else:\n                    wire_action = self.ACTION_MOVE\n            else:\n                raise ValueError(f\"unknown touch action: {action}\")\n            px = max(0, min(width, round(float(x) * width)))\n            py = max(0, min(height, round(float(y) * height)))\n            self.positions[pointer_id] = (float(x), float(y))\n            released = wire_action in (self.ACTION_UP, self.ACTION_POINTER_UP)\n            packet = struct.pack(\n                \">BBQiiHHHII\",\n                self.TYPE_TOUCH,\n                wire_action,\n                pointer_id & 0xFFFFFFFFFFFFFFFF,\n                px,\n                py,\n                width & 0xFFFF,\n                height & 0xFFFF,\n                0 if released else 0xFFFF,\n                0,\n                0,\n            )\n            sock.sendall(packet)\n            if released:\n                self.active.remove(pointer_id)\n                self.positions.pop(pointer_id, None)\n        return True\n\n    def release_all(self) -> None:\n        for pointer_id in list(self.active):\n            try:\n                self.send_touch(\"up\", pointer_id, 0.5, 0.5)\n            except OSError:\n                break\n\n    def close(self) -> None:\n        self.release_all()\n        if self.sock:\n            try:\n                self.sock.shutdown(socket.SHUT_RDWR)\n            except OSError:\n                pass\n            try:\n                self.sock.close()\n            except OSError:\n                pass\n            self.sock = None\n        if self.server_process:\n            self.server_process.terminate()\n            try:\n                self.server_process.wait(timeout=1)\n            except subprocess.TimeoutExpired:\n                self.server_process.kill()\n            self.server_process = None\n        if self.forward_created:\n            try:\n                self._adb([\"forward\", \"--remove\", f\"tcp:{self.tcp_port}\"], check=False)\n            except (OSError, subprocess.SubprocessError):\n                pass\n            self.forward_created = False\n",
+        "total_lines": 249
+      },
+      "subject": {
+        "kind": "text",
+        "name": "transport.py",
+        "sha256": "837dd878b53d4a7f1433d2a664c4edc13fbd0e5b6a68375e11ab03b57d0e103f"
+      },
+      "summary": "transport.py: lines 1–249 of 249 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 22,
+        "status": "complete",
+        "total": 22
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_f40e8b774b9a85b9f59b04c239c5dc38f4573575faaed4d77e7a9899f5e56d24",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\profiles\\desktop.json"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 200,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\profiles\\desktop.json"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 936,
+        "lines": 22,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\profiles\\desktop.json",
+        "replaced_sequences": 0,
+        "text": "{\n  \"name\": \"桌面指针模式（鼠标当手指）+ WASD\",\n  \"screen\": {\n    \"orientation\": \"portrait\",\n    \"notes\": \"pointer_click=true：鼠标移动不动手机；左键点鼠标所在位置；右键=BACK；中键=HOME。WASD 仍映射左下角摇杆，方便切回游戏直接玩。\"\n  },\n  \"mouse\": {\n    \"origin\": [0.50, 0.45],\n    \"sensitivity\": 0.0004,\n    \"bounds\": [0.10, 0.15, 0.90, 0.85],\n    \"pointer_click\": true\n  },\n  \"bindings\": {\n    \"W\": {\"kind\": \"joystick\", \"x\": 0.13, \"y\": 0.72, \"to_x\": 0.13, \"to_y\": 0.60},\n    \"A\": {\"kind\": \"joystick\", \"x\": 0.13, \"y\": 0.72, \"to_x\": 0.05, \"to_y\": 0.72},\n    \"S\": {\"kind\": \"joystick\", \"x\": 0.13, \"y\": 0.72, \"to_x\": 0.13, \"to_y\": 0.84},\n    \"D\": {\"kind\": \"joystick\", \"x\": 0.13, \"y\": 0.72, \"to_x\": 0.21, \"to_y\": 0.72},\n    \"MOUSE_LEFT\": {\"kind\": \"tap\", \"x\": 0.86, \"y\": 0.72},\n    \"SPACE\": {\"kind\": \"tap\", \"x\": 0.50, \"y\": 0.50},\n    \"R\": {\"kind\": \"tap\", \"x\": 0.93, \"y\": 0.55}\n  }\n}\n",
+        "total_lines": 22
+      },
+      "subject": {
+        "kind": "text",
+        "name": "desktop.json",
+        "sha256": "b9401b7a27ff3268d5e15340ba80b261672bcf1b688e6892135a699a1a2ff1c0"
+      },
+      "summary": "desktop.json: lines 1–22 of 22 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 108,
+        "status": "complete",
+        "total": 108
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_97db15388354fb02060e914242de5142ef9cacb3db1a207ba5f951859d07d6cb",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\profiles\\default.json"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 200,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\profiles\\default.json"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 1949,
+        "lines": 108,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\profiles\\default.json",
+        "replaced_sequences": 0,
+        "text": "{\n  \"name\": \"暗区突围 / 横屏 FPS\",\n  \"screen\": {\n    \"orientation\": \"landscape\",\n    \"notes\": \"按 1826x849 截图量取。跳跃键截图里未识别，SPACE 先用占位坐标，请用「拾取坐标」点一下游戏里的跳跃键替换。\"\n  },\n  \"mouse\": {\n    \"origin\": [\n      0.6,\n      0.5\n    ],\n    \"sensitivity\": 0.0009,\n    \"bounds\": [\n      0.3,\n      0.15,\n      0.95,\n      0.88\n    ],\n    \"look\": true\n  },\n  \"bindings\": {\n    \"W\": {\n      \"kind\": \"joystick\",\n      \"x\": 0.164,\n      \"y\": 0.735,\n      \"to_x\": 0.164,\n      \"to_y\": 0.615\n    },\n    \"A\": {\n      \"kind\": \"joystick\",\n      \"x\": 0.164,\n      \"y\": 0.735,\n      \"to_x\": 0.104,\n      \"to_y\": 0.735\n    },\n    \"S\": {\n      \"kind\": \"joystick\",\n      \"x\": 0.164,\n      \"y\": 0.735,\n      \"to_x\": 0.164,\n      \"to_y\": 0.855\n    },\n    \"D\": {\n      \"kind\": \"joystick\",\n      \"x\": 0.164,\n      \"y\": 0.735,\n      \"to_x\": 0.224,\n      \"to_y\": 0.735\n    },\n    \"MOUSE_LEFT\": {\n      \"kind\": \"hold\",\n      \"x\": 0.849,\n      \"y\": 0.753,\n      \"jitter\": 0.0025,\n      \"jitter_hz\": 10\n    },\n    \"MOUSE_RIGHT\": {\n      \"kind\": \"hold\",\n      \"x\": 0.942,\n      \"y\": 0.537\n    },\n    \"MOUSE_4\": {\n      \"kind\": \"tap\",\n      \"x\": 0.873,\n      \"y\": 0.352\n    },\n    \"SHIFT\": {\n      \"kind\": \"hold\",\n      \"x\": 0.843,\n      \"y\": 0.6026\n    },\n    \"C\": {\n      \"kind\": \"tap\",\n      \"x\": 0.839,\n      \"y\": 0.918\n    },\n    \"R\": {\n      \"kind\": \"tap\",\n      \"x\": 0.769,\n      \"y\": 0.823\n    },\n    \"G\": {\n      \"kind\": \"tap\",\n      \"x\": 0.6555,\n      \"y\": 0.9022\n    },\n    \"SPACE\": {\n      \"kind\": \"tap\",\n      \"x\": 0.9437,\n      \"y\": 0.6991\n    },\n    \"X\": {\n      \"kind\": \"tap\",\n      \"x\": 0.939,\n      \"y\": 0.352\n    },\n    \"Z\": {\n      \"kind\": \"tap\",\n      \"x\": 0.916,\n      \"y\": 0.89\n    },\n    \"ESC\": {\n      \"kind\": \"tap\",\n      \"x\": 0.9523,\n      \"y\": 0.0559\n    }\n  }\n}\n",
+        "total_lines": 108
+      },
+      "subject": {
+        "kind": "text",
+        "name": "default.json",
+        "sha256": "459dd8c8004aa947846cfb0a308ec45a6e3bbbeadba193a170074c57373dee69"
+      },
+      "summary": "default.json: lines 1–108 of 108 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 81,
+        "status": "complete",
+        "total": 81
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_02f48f5b0c1885fb567f58071b080ba9042e091f508c4e0ae070b98bfdea9251",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\test_jitter.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 200,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\test_jitter.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 2896,
+        "lines": 81,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\test_jitter.py",
+        "replaced_sequences": 0,
+        "text": "import unittest\n\nfrom mapping import MappingEngine\n\n\ndef profile(**binding_extra):\n    base = {\"kind\": \"hold\", \"x\": 0.86, \"y\": 0.72}\n    base.update(binding_extra)\n    return {\n        \"bindings\": {\n            \"W\": {\"kind\": \"joystick\", \"x\": 0.13, \"y\": 0.72, \"to_x\": 0.13, \"to_y\": 0.60},\n            \"MOUSE_LEFT\": base,\n            \"SPACE\": {\"kind\": \"tap\", \"x\": 0.91, \"y\": 0.82},\n        },\n        \"mouse\": {\"origin\": [0.55, 0.45], \"sensitivity\": 0.001},\n    }\n\n\nclass JitterTests(unittest.TestCase):\n    def setUp(self):\n        self.events = []\n        self.engine = MappingEngine(\n            profile(jitter=0.003, jitter_hz=10),\n            lambda *event: self.events.append(event),\n        )\n\n    def test_no_jitter_before_tick(self):\n        self.engine.key(\"MOUSE_LEFT\", True)\n        self.assertEqual([e[0] for e in self.events], [\"down\"])\n\n    def test_hold_emits_moves_over_time(self):\n        self.engine.key(\"MOUSE_LEFT\", True)\n        base = self.events[-1]\n        self.engine.tick(now=100.0)\n        self.engine.tick(now=100.5)\n        moves = [e for e in self.events if e[0] == \"move\"]\n        self.assertGreaterEqual(len(moves), 2)\n        for move in moves:\n            self.assertEqual(move[1], base[1])          # same pointer\n            self.assertLessEqual(abs(move[2] - base[2]), 0.0031)\n            self.assertLessEqual(abs(move[3] - base[3]), 0.0031)\n\n    def test_rate_limited_by_hz(self):\n        self.engine.key(\"MOUSE_LEFT\", True)\n        self.engine.tick(now=100.0)\n        count = len([e for e in self.events if e[0] == \"move\"])\n        self.engine.tick(now=100.01)   # 10 Hz => 至少要 0.1s\n        self.assertEqual(len([e for e in self.events if e[0] == \"move\"]), count)\n\n    def test_release_stops_jitter(self):\n        self.engine.key(\"MOUSE_LEFT\", True)\n        self.engine.tick(now=100.0)\n        self.engine.key(\"MOUSE_LEFT\", False)\n        before = len(self.events)\n        self.engine.tick(now=200.0)\n        self.assertEqual(len(self.events), before)\n        self.assertFalse(self.engine.hold_state)\n\n    def test_tap_jitter_stays_within_range(self):\n        engine = MappingEngine(\n            profile(kind=\"tap\", jitter=0.01),\n            lambda *event: self.events.append(event),\n        )\n        for _ in range(20):\n            engine.key(\"MOUSE_LEFT\", True)\n            engine.key(\"MOUSE_LEFT\", False)\n        downs = [e for e in self.events if e[0] == \"down\"]\n        xs = {round(e[2], 4) for e in downs}\n        self.assertGreater(len(xs), 1, \"tap 位置应该有随机偏移\")\n        for event in downs:\n            self.assertLessEqual(abs(event[2] - 0.86), 0.0101)\n\n    def test_release_all_clears_hold_state(self):\n        self.engine.key(\"MOUSE_LEFT\", True)\n        self.engine.release_all()\n        self.assertFalse(self.engine.hold_state)\n        self.assertFalse(self.engine.hold_ids)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+        "total_lines": 81
+      },
+      "subject": {
+        "kind": "text",
+        "name": "test_jitter.py",
+        "sha256": "43330856cde8e466b3f2267cdc95f5cff67aaa381db0521a281db5626a3834a7"
+      },
+      "summary": "test_jitter.py: lines 1–81 of 81 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 84,
+        "status": "complete",
+        "total": 84
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_40a127e05cad7376c9167b8610d7fecd171c9c967645cbc8cdc6aea66218e65e",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\test_mapping.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 200,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\test_mapping.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 3164,
+        "lines": 84,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\test_mapping.py",
+        "replaced_sequences": 0,
+        "text": "import json\nimport unittest\nfrom pathlib import Path\n\nfrom mapping import MappingEngine, ProfileError, load_profile, validate_profile\n\n\nROOT = Path(__file__).parent\n\n\ndef profile():\n    return {\n        \"bindings\": {\n            \"W\": {\"kind\": \"joystick\", \"x\": 0.16, \"y\": 0.76, \"to_x\": 0.16, \"to_y\": 0.64},\n            \"A\": {\"kind\": \"joystick\", \"x\": 0.16, \"y\": 0.76, \"to_x\": 0.07, \"to_y\": 0.76},\n            \"S\": {\"kind\": \"joystick\", \"x\": 0.16, \"y\": 0.76, \"to_x\": 0.16, \"to_y\": 0.88},\n            \"D\": {\"kind\": \"joystick\", \"x\": 0.16, \"y\": 0.76, \"to_x\": 0.25, \"to_y\": 0.76},\n            \"SPACE\": {\"kind\": \"tap\", \"x\": 0.88, \"y\": 0.86},\n            \"MOUSE_LEFT\": {\"kind\": \"hold\", \"x\": 0.88, \"y\": 0.70},\n        },\n        \"mouse\": {\"origin\": [0.60, 0.45], \"sensitivity\": 0.001, \"bounds\": [0.34, 0.12, 0.94, 0.82]},\n    }\n\n\nclass MappingTests(unittest.TestCase):\n    def setUp(self):\n        self.events = []\n        self.engine = MappingEngine(profile(), lambda *event: self.events.append(event))\n\n    def test_tap_has_down_and_up(self):\n        self.engine.key(\"SPACE\", True)\n        self.assertEqual(self.events[0][0], \"down\")\n        self.assertEqual(self.events[1][0], \"up\")\n        self.assertEqual(self.events[0][1], self.events[1][1])\n\n    def test_hold_stays_down_until_release(self):\n        self.engine.key(\"MOUSE_LEFT\", True)\n        self.assertEqual([event[0] for event in self.events], [\"down\"])\n        self.engine.key(\"MOUSE_LEFT\", True)\n        self.assertEqual(len(self.events), 1)\n        self.engine.key(\"MOUSE_LEFT\", False)\n        self.assertEqual([event[0] for event in self.events], [\"down\", \"up\"])\n\n    def test_w_and_d_share_joystick_and_release(self):\n        self.engine.key(\"W\", True)\n        self.assertEqual(self.events[0][:2], (\"down\", 0))\n        self.engine.key(\"D\", True)\n        self.assertEqual(self.events[-1][:2], (\"move\", 0))\n        self.assertGreater(self.events[-1][2], 0.16)\n        self.assertLess(self.events[-1][3], 0.76)\n        self.engine.key(\"W\", False)\n        self.engine.key(\"D\", False)\n        self.assertEqual(self.events[-1][0], \"up\")\n\n    def test_mouse_look_pointer_one(self):\n        self.engine.mouse(20, -10)\n        self.assertEqual(self.events[0][:2], (\"down\", 1))\n        self.assertEqual(self.events[-1][:2], (\"move\", 1))\n        self.engine.release_all()\n        self.assertEqual(self.events[-1][0], \"up\")\n\n    def test_release_all_releases_multiple_pointers(self):\n        self.engine.key(\"W\", True)\n        self.engine.key(\"MOUSE_LEFT\", True)\n        self.engine.mouse(2, 2)\n        self.engine.release_all()\n        self.assertFalse(self.engine.pressed)\n        self.assertFalse(self.engine.active_ids)\n        self.assertFalse(self.engine.hold_ids)\n        self.assertEqual(self.events[-1][0], \"up\")\n\n    def test_profile_rejects_bad_coordinate(self):\n        bad = profile()\n        bad[\"bindings\"][\"SPACE\"][\"x\"] = 2\n        with self.assertRaises(ProfileError):\n            validate_profile(bad)\n\n    def test_default_profile_loads(self):\n        loaded = load_profile(ROOT / \"profiles\" / \"default.json\")\n        self.assertIn(\"bindings\", loaded)\n\n\nif __name__ == \"__main__\":\n    unittest.main()\n",
+        "total_lines": 84
+      },
+      "subject": {
+        "kind": "text",
+        "name": "test_mapping.py",
+        "sha256": "9ce936b5cf86c589b5c22dd1a0975208e036055613c1cb3927125e4ed292931a"
+      },
+      "summary": "test_mapping.py: lines 1–84 of 84 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 273,
+        "status": "complete",
+        "total": 273
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_6aecd30aa79b67ff56b7811d85bad980e2045b59b63bfa8b9e849ad6334908cf",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\mapping.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 300,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\mapping.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 12096,
+        "lines": 273,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\mapping.py",
+        "replaced_sequences": 0,
+        "text": "from __future__ import annotations\n\nimport json\nimport math\nimport random\nimport threading\nimport time\nfrom pathlib import Path\nfrom typing import Any, Callable\n\n\nEMIT_ACTIONS = {\"down\", \"move\", \"up\"}\nBINDING_KINDS = {\"tap\", \"hold\", \"joystick\"}\n\n\nclass ProfileError(ValueError):\n    pass\n\n\ndef _number(value: Any, name: str, minimum: float = 0.0, maximum: float = 1.0) -> float:\n    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(float(value)):\n        raise ProfileError(f\"{name} 必须是有限数字\")\n    value = float(value)\n    if not minimum <= value <= maximum:\n        raise ProfileError(f\"{name} 必须位于 {minimum}..{maximum}\")\n    return value\n\n\ndef validate_profile(profile: dict[str, Any]) -> dict[str, Any]:\n    if not isinstance(profile, dict):\n        raise ProfileError(\"profile 必须是 JSON 对象\")\n    bindings = profile.get(\"bindings\")\n    if not isinstance(bindings, dict) or not bindings:\n        raise ProfileError(\"profile 必须包含非空 bindings 对象\")\n    for key, binding in bindings.items():\n        if not isinstance(key, str) or not key:\n            raise ProfileError(\"键名必须是非空字符串\")\n        if not isinstance(binding, dict):\n            raise ProfileError(f\"{key} 的绑定必须是对象\")\n        kind = binding.get(\"kind\", \"tap\")\n        if kind not in BINDING_KINDS:\n            raise ProfileError(f\"{key} 的 kind 不支持：{kind}\")\n        _number(binding.get(\"x\"), f\"{key}.x\")\n        _number(binding.get(\"y\"), f\"{key}.y\")\n        if kind == \"joystick\":\n            _number(binding.get(\"to_x\"), f\"{key}.to_x\")\n            _number(binding.get(\"to_y\"), f\"{key}.to_y\")\n        if \"jitter\" in binding:\n            _number(binding.get(\"jitter\"), f\"{key}.jitter\", 0.0, 0.2)\n        if \"jitter_hz\" in binding:\n            _number(binding.get(\"jitter_hz\"), f\"{key}.jitter_hz\", 1.0, 60.0)\n    mouse = profile.get(\"mouse\", {})\n    if not isinstance(mouse, dict):\n        raise ProfileError(\"mouse 必须是对象\")\n    origin = mouse.get(\"origin\", [0.50, 0.45])\n    if not isinstance(origin, list) or len(origin) != 2:\n        raise ProfileError(\"mouse.origin 必须是 [x,y]\")\n    _number(origin[0], \"mouse.origin.x\")\n    _number(origin[1], \"mouse.origin.y\")\n    sensitivity = mouse.get(\"sensitivity\", 0.0018)\n    if isinstance(sensitivity, bool) or not isinstance(sensitivity, (int, float)) or not math.isfinite(float(sensitivity)) or float(sensitivity) <= 0:\n        raise ProfileError(\"mouse.sensitivity 必须是正数\")\n    bounds = mouse.get(\"bounds\", [0.04, 0.12, 0.96, 0.88])\n    if not isinstance(bounds, list) or len(bounds) != 4:\n        raise ProfileError(\"mouse.bounds 必须是 [left,top,right,bottom]\")\n    left, top, right, bottom = [_number(v, f\"mouse.bounds[{i}]\") for i, v in enumerate(bounds)]\n    if not left < right or not top < bottom:\n        raise ProfileError(\"mouse.bounds 必须满足左<右、上<下\")\n    return profile\n\n\ndef load_profile(path: Path) -> dict[str, Any]:\n    with path.open(\"r\", encoding=\"utf-8\") as stream:\n        profile = json.load(stream)\n    return validate_profile(profile)\n\n\nclass MappingEngine:\n    \"\"\"Thread-safe key/mouse to normalized multi-touch state machine.\n\n    Pointer 0 is the virtual joystick, pointer 1 is mouse-look, and pointer\n    ids >=2 are button taps/holds. The callback is invoked synchronously from\n    key/mouse calls, so the caller should serialize calls or rely on the RLock.\n    \"\"\"\n\n    JOYSTICK_ID = 0\n    LOOK_ID = 1\n\n    def __init__(self, profile: dict[str, Any], emit: Callable[[str, int, float, float], None]):\n        validate_profile(profile)\n        self.profile = profile\n        self.emit = emit\n        self.lock = threading.RLock()\n        self.pressed: set[str] = set()\n        self.hold_ids: dict[str, int] = {}\n        self.hold_state: dict[str, dict[str, Any]] = {}\n        self.active_ids: set[int] = set()\n        self.next_id = 2\n        self.joystick_keys: set[str] = {\n            key for key, value in profile[\"bindings\"].items() if value.get(\"kind\") == \"joystick\"\n        }\n        self.look_active = False\n        self.look_x, self.look_y = self._look_origin()\n\n    def _look_origin(self) -> tuple[float, float]:\n        origin = self.profile.get(\"mouse\", {}).get(\"origin\", [0.50, 0.45])\n        return float(origin[0]), float(origin[1])\n\n    def _emit(self, action: str, pointer_id: int, x: float, y: float) -> None:\n        if action not in EMIT_ACTIONS:\n            raise ValueError(action)\n        self.emit(action, pointer_id, max(0.0, min(1.0, x)), max(0.0, min(1.0, y)))\n\n    def _alloc_id(self) -> int:\n        for _ in range(62):\n            candidate = self.next_id\n            self.next_id = 2 + ((self.next_id - 1) % 62)\n            if candidate not in self.active_ids:\n                self.active_ids.add(candidate)\n                return candidate\n        raise RuntimeError(\"映射同时按下的按钮超过 62 个\")\n\n    def _free_id(self, pointer_id: int) -> None:\n        self.active_ids.discard(pointer_id)\n\n    def key(self, name: str, down: bool) -> None:\n        name = name.upper()\n        with self.lock:\n            binding = self.profile[\"bindings\"].get(name)\n            if not binding:\n                return\n            if down:\n                if name in self.pressed:\n                    return\n                self.pressed.add(name)\n            else:\n                if name not in self.pressed:\n                    return\n                self.pressed.remove(name)\n            kind = binding.get(\"kind\", \"tap\")\n            if kind == \"tap\":\n                if down:\n                    pointer_id = self._alloc_id()\n                    tx, ty = self._jittered(binding)\n                    self._emit(\"down\", pointer_id, tx, ty)\n                    self._emit(\"up\", pointer_id, tx, ty)\n                    self._free_id(pointer_id)\n            elif kind == \"hold\":\n                if down:\n                    pointer_id = self._alloc_id()\n                    self.hold_ids[name] = pointer_id\n                    # Press exactly on target; the micro movement comes from tick().\n                    self._emit(\"down\", pointer_id, binding[\"x\"], binding[\"y\"])\n                    self.hold_state[name] = {\n                        \"id\": pointer_id,\n                        \"x\": float(binding[\"x\"]),\n                        \"y\": float(binding[\"y\"]),\n                        \"jitter\": float(binding.get(\"jitter\", 0.0)),\n                        \"interval\": 1.0 / max(1.0, float(binding.get(\"jitter_hz\", 8.0))),\n                        \"last\": 0.0,\n                    }\n                else:\n                    self.hold_state.pop(name, None)\n                    pointer_id = self.hold_ids.pop(name, None)\n                    if pointer_id is not None:\n                        self._emit(\"up\", pointer_id, binding[\"x\"], binding[\"y\"])\n                        self._free_id(pointer_id)\n            elif kind == \"joystick\":\n                self._update_joystick()\n\n    def _jittered(self, binding: dict[str, Any]) -> tuple[float, float]:\n        \"\"\"Offset a touch by a small random amount, to look human.\"\"\"\n        amount = float(binding.get(\"jitter\", 0.0))\n        if amount <= 0:\n            return float(binding[\"x\"]), float(binding[\"y\"])\n        return (\n            float(binding[\"x\"]) + random.uniform(-amount, amount),\n            float(binding[\"y\"]) + random.uniform(-amount, amount),\n        )\n\n    def _update_joystick(self) -> None:\n        active = [self.profile[\"bindings\"][key] for key in self.joystick_keys if key in self.pressed]\n        center = next((self.profile[\"bindings\"][key] for key in self.joystick_keys), None)\n        if center is None:\n            return\n        cx, cy = float(center[\"x\"]), float(center[\"y\"])\n        if not active:\n            if self.JOYSTICK_ID in self.active_ids:\n                self._emit(\"up\", self.JOYSTICK_ID, cx, cy)\n                self._free_id(self.JOYSTICK_ID)\n            return\n        vx = sum(float(item[\"to_x\"]) - float(item[\"x\"]) for item in active)\n        vy = sum(float(item[\"to_y\"]) - float(item[\"y\"]) for item in active)\n        length = math.hypot(vx, vy)\n        if length > 1.0:\n            vx, vy = vx / length, vy / length\n        target_x, target_y = cx + vx, cy + vy\n        if self.JOYSTICK_ID not in self.active_ids:\n            self.active_ids.add(self.JOYSTICK_ID)\n            self._emit(\"down\", self.JOYSTICK_ID, cx, cy)\n        self._emit(\"move\", self.JOYSTICK_ID, target_x, target_y)\n\n    def mouse(self, dx: float, dy: float) -> None:\n        with self.lock:\n            mouse = self.profile.get(\"mouse\", {})\n            ox, oy = self._look_origin()\n            sensitivity = float(mouse.get(\"sensitivity\", 0.0018))\n            left, top, right, bottom = [float(value) for value in mouse.get(\"bounds\", [0.04, 0.12, 0.96, 0.88])]\n            target_x = self.look_x + float(dx) * sensitivity\n            target_y = self.look_y + float(dy) * sensitivity\n            if not self.look_active:\n                self.look_active = True\n                self.look_x, self.look_y = ox, oy\n                self._emit(\"down\", self.LOOK_ID, ox, oy)\n                self.active_ids.add(self.LOOK_ID)\n            if not left <= target_x <= right or not top <= target_y <= bottom:\n                boundary_x = max(left, min(right, target_x))\n                boundary_y = max(top, min(bottom, target_y))\n                self._emit(\"move\", self.LOOK_ID, boundary_x, boundary_y)\n                self._emit(\"up\", self.LOOK_ID, boundary_x, boundary_y)\n                self.active_ids.discard(self.LOOK_ID)\n                self.look_active = False\n                self.look_x, self.look_y = ox, oy\n                self._emit(\"down\", self.LOOK_ID, ox, oy)\n                self.active_ids.add(self.LOOK_ID)\n                target_x = ox + float(dx) * sensitivity\n                target_y = oy + float(dy) * sensitivity\n            self.look_x = max(left, min(right, target_x))\n            self.look_y = max(top, min(bottom, target_y))\n            self._emit(\"move\", self.LOOK_ID, self.look_x, self.look_y)\n\n    def tick(self, now: float | None = None) -> None:\n        \"\"\"Drive the human-like micro movement of held buttons.\n\n        Call this from a ~60 Hz loop. Each held binding with a jitter value\n        emits a small random move at its own jitter_hz, so a held fire button\n        wanders a couple of pixels instead of sitting perfectly still.\n        \"\"\"\n        if not self.hold_state:\n            return\n        current = time.monotonic() if now is None else now\n        with self.lock:\n            for state in list(self.hold_state.values()):\n                amount = float(state[\"jitter\"])\n                if amount <= 0:\n                    continue\n                if current - float(state[\"last\"]) < float(state[\"interval\"]):\n                    continue\n                state[\"last\"] = current\n                self._emit(\n                    \"move\",\n                    int(state[\"id\"]),\n                    float(state[\"x\"]) + random.uniform(-amount, amount),\n                    float(state[\"y\"]) + random.uniform(-amount, amount),\n                )\n\n    def release_all(self) -> None:\n        with self.lock:\n            for name, pointer_id in list(self.hold_ids.items()):\n                binding = self.profile[\"bindings\"].get(name, {})\n                self._emit(\"up\", pointer_id, float(binding.get(\"x\", 0.5)), float(binding.get(\"y\", 0.5)))\n                self._free_id(pointer_id)\n            self.hold_ids.clear()\n            self.hold_state.clear()\n            if self.JOYSTICK_ID in self.active_ids:\n                center = next((self.profile[\"bindings\"][key] for key in self.joystick_keys), {\"x\": 0.5, \"y\": 0.5})\n                self._emit(\"up\", self.JOYSTICK_ID, center[\"x\"], center[\"y\"])\n                self._free_id(self.JOYSTICK_ID)\n            if self.LOOK_ID in self.active_ids:\n                self._emit(\"up\", self.LOOK_ID, self.look_x, self.look_y)\n                self._free_id(self.LOOK_ID)\n            self.pressed.clear()\n            self.look_active = False\n",
+        "total_lines": 273
+      },
+      "subject": {
+        "kind": "text",
+        "name": "mapping.py",
+        "sha256": "8b513182bc661f94229d5885d66c8cd89fa60a906bda4041448bf4c815714993"
+      },
+      "summary": "mapping.py: lines 1–273 of 273 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 1525,
+        "status": "complete",
+        "total": 1525
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_50c0601bacb8b5eaa00d7587f19aed9e649b1d17067838314d538f9f451ff1da",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 2000,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 65964,
+        "lines": 1525,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\controller.py",
+        "replaced_sequences": 0,
+        "text": "from __future__ import annotations\n\nimport argparse\nimport ctypes\nfrom ctypes import wintypes\nimport os\nfrom pathlib import Path\nimport queue\nimport re\nimport select\nimport shutil\nimport socket\nimport subprocess\nimport threading\nimport time\nimport tkinter as tk\nfrom tkinter import filedialog, messagebox, ttk\nfrom typing import Any, Callable\n\nfrom mapping import MappingEngine, load_profile\nfrom transport import ScrcpyControlError, ScrcpyControlTransport\n\n\n# 0 = let the OS pick a free local port for the control tunnel. scrcpy's own\n# client claims 27183..27200, so a fixed port here breaks the mirror start.\nPORT = 0\nAPP_DIR = Path(__file__).resolve().parent\nDEFAULT_PROFILE = APP_DIR / \"profiles\" / \"default.json\"\n# adb writes its server log to %TEMP%\\adb.log. If that file exists from another\n# security context (sandbox, admin shell), the daemon cannot start at all with\n# \"cannot open ...adb.log: Permission denied\". Point TMP/TEMP at a private\n# directory so the daemon always has a writable log location.\nADB_TMP = APP_DIR / \".adb-tmp\"\n\n\ndef adb_env() -> dict[str, str]:\n    env = dict(os.environ)\n    try:\n        ADB_TMP.mkdir(parents=True, exist_ok=True)\n    except OSError:\n        return env\n    for name in (\"TMP\", \"TEMP\", \"TMPDIR\"):\n        env[name] = str(ADB_TMP)\n    return env\n\n# Low-level Windows hook constants.\nWH_KEYBOARD_LL = 13\nWH_MOUSE_LL = 14\nWM_KEYDOWN = 0x0100\nWM_KEYUP = 0x0101\nWM_SYSKEYDOWN = 0x0104\nWM_SYSKEYUP = 0x0105\nWM_MOUSEMOVE = 0x0200\nWM_LBUTTONDOWN = 0x0201\nWM_LBUTTONUP = 0x0202\nWM_RBUTTONDOWN = 0x0204\nWM_RBUTTONUP = 0x0205\nWM_MBUTTONDOWN = 0x0207\nWM_MBUTTONUP = 0x0208\nWM_XBUTTONDOWN = 0x020B\nWM_XBUTTONUP = 0x020C\nWM_QUIT = 0x0012\nVK_CONTROL = 0x11\nVK_MENU = 0x12\nPANIC_VK = 0x51  # Q: Ctrl+Alt+Q always releases the input hooks\nPANIC_VK_ALT = 0x7B  # F12: single-key escape hatch\n# Never swallow these, whatever the profile says. Alt+Tab, Win and Esc must\n# always reach Windows or the user can be locked out. Shift is *not* here:\n# emulators bind sprint to it, and swallowing Shift alone is harmless.\nPROTECTED_VK = {\n    0x11, 0x12,                             # CONTROL / MENU(Alt)\n    0x5B, 0x5C,                             # LWIN / RWIN\n    0x09, 0x1B,                             # TAB / ESCAPE\n    0xA2, 0xA3, 0xA4, 0xA5,                 # L/R CTRL, L/R ALT\n    0x2C, 0x2D, 0x2E,                       # PRINTSCREEN / INSERT / DELETE\n    0x7B,                                   # F12 (escape hatch)\n    0x5D,                                   # APPS\n}\n\nVK_NAMES = {\n    0x08: \"BACKSPACE\", 0x09: \"TAB\", 0x0D: \"ENTER\", 0x10: \"SHIFT\",\n    0x11: \"CTRL\", 0x12: \"ALT\", 0x1B: \"ESC\", 0x20: \"SPACE\",\n    0x21: \"PAGEUP\", 0x22: \"PAGEDOWN\", 0x23: \"END\", 0x24: \"HOME\",\n    0x25: \"LEFT\", 0x26: \"UP\", 0x27: \"RIGHT\", 0x28: \"DOWN\",\n    0x2D: \"INSERT\", 0x2E: \"DELETE\", 0x70: \"F1\", 0x71: \"F2\",\n    0x72: \"F3\", 0x73: \"F4\", 0x74: \"F5\", 0x75: \"F6\", 0x76: \"F7\",\n    0x77: \"F8\", 0x78: \"F9\", 0x79: \"F10\", 0x7A: \"F11\", 0x7B: \"F12\",\n    0x7C: \"F13\", 0x7D: \"F14\", 0x7E: \"F15\", 0x7F: \"F16\",\n    0x80: \"F17\", 0x81: \"F18\", 0x82: \"F19\", 0x83: \"F20\",\n    0x84: \"F21\", 0x85: \"F22\", 0x86: \"F23\", 0x87: \"F24\",\n    0xA0: \"LSHIFT\", 0xA1: \"RSHIFT\", 0xA2: \"LCTRL\", 0xA3: \"RCTRL\",\n    0xA4: \"LALT\", 0xA5: \"RALT\",\n}\nfor _vk in range(ord(\"A\"), ord(\"Z\") + 1):\n    VK_NAMES[_vk] = chr(_vk)\nfor _vk in range(0x30, 0x3A):\n    VK_NAMES[_vk] = chr(_vk)\n\nULONG_PTR = getattr(wintypes, \"ULONG_PTR\", ctypes.c_void_p)\n\n\ndef mouse_button_name(w_param: int, mouse_data: int) -> str | None:\n    \"\"\"Map a WM_*BUTTON message to a profile binding name.\"\"\"\n    simple = {\n        WM_LBUTTONDOWN: \"MOUSE_LEFT\", WM_LBUTTONUP: \"MOUSE_LEFT\",\n        WM_RBUTTONDOWN: \"MOUSE_RIGHT\", WM_RBUTTONUP: \"MOUSE_RIGHT\",\n        WM_MBUTTONDOWN: \"MOUSE_MIDDLE\", WM_MBUTTONUP: \"MOUSE_MIDDLE\",\n    }\n    if w_param in simple:\n        return simple[w_param]\n    if w_param in (WM_XBUTTONDOWN, WM_XBUTTONUP):\n        # mouseData high word: 1 = XBUTTON1 (side button 4), 2 = XBUTTON2 (5)\n        return \"MOUSE_4\" if ((mouse_data >> 16) & 0xFFFF) == 1 else \"MOUSE_5\"\n    return None\n\n\ndef is_mouse_down(w_param: int) -> bool:\n    return w_param in (\n        WM_LBUTTONDOWN, WM_RBUTTONDOWN, WM_MBUTTONDOWN, WM_XBUTTONDOWN,\n    )\n\n\nVK_BY_NAME: dict[str, int] = {}\nfor _vk, _name in VK_NAMES.items():\n    VK_BY_NAME.setdefault(_name, _vk)\n\n\ndef vk_for_name(name: str) -> int | None:\n    return VK_BY_NAME.get(name.strip().upper())\n\n\nclass KBDLLHOOKSTRUCT(ctypes.Structure):\n    _fields_ = [\n        (\"vkCode\", wintypes.DWORD),\n        (\"scanCode\", wintypes.DWORD),\n        (\"flags\", wintypes.DWORD),\n        (\"time\", wintypes.DWORD),\n        (\"dwExtraInfo\", ULONG_PTR),\n    ]\n\n\nclass POINT(ctypes.Structure):\n    _fields_ = [(\"x\", wintypes.LONG), (\"y\", wintypes.LONG)]\n\n\nclass MSLLHOOKSTRUCT(ctypes.Structure):\n    _fields_ = [\n        (\"pt\", POINT),\n        (\"mouseData\", wintypes.DWORD),\n        (\"flags\", wintypes.DWORD),\n        (\"time\", wintypes.DWORD),\n        (\"dwExtraInfo\", ULONG_PTR),\n    ]\n\n\nKeyboardProc = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)\nMouseProc = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)\n\n# One WinDLL instance with complete prototypes. Using ctypes.windll.* without\n# argtypes makes ctypes pass every argument as a 32-bit int, which raises\n# \"OverflowError: int too long to convert\" for LPARAM/HWND values on x64.\nUSER32 = ctypes.WinDLL(\"user32\", use_last_error=True)\nKERNEL32 = ctypes.WinDLL(\"kernel32\", use_last_error=True)\n\nLRESULT = ctypes.c_ssize_t\nWNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, ctypes.c_void_p, wintypes.LPARAM)\n\nUSER32.SetWindowsHookExW.restype = ctypes.c_void_p\nUSER32.SetWindowsHookExW.argtypes = [ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]\nUSER32.UnhookWindowsHookEx.restype = wintypes.BOOL\nUSER32.UnhookWindowsHookEx.argtypes = [ctypes.c_void_p]\nUSER32.CallNextHookEx.restype = LRESULT\nUSER32.CallNextHookEx.argtypes = [\n    ctypes.c_void_p, ctypes.c_int, ctypes.c_size_t, ctypes.c_ssize_t,\n]\nUSER32.GetAsyncKeyState.restype = ctypes.c_short\nUSER32.GetAsyncKeyState.argtypes = [ctypes.c_int]\nUSER32.GetForegroundWindow.restype = ctypes.c_void_p\nUSER32.GetForegroundWindow.argtypes = []\nUSER32.IsWindow.restype = wintypes.BOOL\nUSER32.IsWindow.argtypes = [ctypes.c_void_p]\nUSER32.IsWindowVisible.restype = wintypes.BOOL\nUSER32.IsWindowVisible.argtypes = [ctypes.c_void_p]\nUSER32.GetClientRect.restype = wintypes.BOOL\nUSER32.GetClientRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.RECT)]\nUSER32.ClientToScreen.restype = wintypes.BOOL\nUSER32.ClientToScreen.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.POINT)]\nUSER32.SetCursorPos.restype = wintypes.BOOL\nUSER32.SetCursorPos.argtypes = [ctypes.c_int, ctypes.c_int]\nUSER32.GetWindowTextLengthW.restype = ctypes.c_int\nUSER32.GetWindowTextLengthW.argtypes = [ctypes.c_void_p]\nUSER32.GetWindowTextW.restype = ctypes.c_int\nUSER32.GetWindowTextW.argtypes = [ctypes.c_void_p, ctypes.c_wchar_p, ctypes.c_int]\nUSER32.EnumWindows.restype = wintypes.BOOL\nUSER32.EnumWindows.argtypes = [WNDENUMPROC, ctypes.c_ssize_t]\nUSER32.PostThreadMessageW.restype = wintypes.BOOL\nUSER32.PostThreadMessageW.argtypes = [\n    wintypes.DWORD, wintypes.UINT, ctypes.c_size_t, ctypes.c_ssize_t,\n]\nUSER32.GetMessageW.restype = wintypes.BOOL\nUSER32.GetMessageW.argtypes = [\n    ctypes.POINTER(wintypes.MSG), ctypes.c_void_p, wintypes.UINT, wintypes.UINT,\n]\nUSER32.TranslateMessage.restype = wintypes.BOOL\nUSER32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]\nUSER32.DispatchMessageW.restype = LRESULT\nUSER32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]\n\nKERNEL32.GetModuleHandleW.restype = ctypes.c_void_p\nKERNEL32.GetModuleHandleW.argtypes = [ctypes.c_wchar_p]\nKERNEL32.GetCurrentThreadId.restype = wintypes.DWORD\nKERNEL32.GetCurrentThreadId.argtypes = []\n\n\ndef _candidate_paths(env_name: str, extras: list[Path]) -> list[Path]:\n    env_path = os.environ.get(env_name)\n    return ([Path(env_path)] if env_path else []) + extras\n\n\ndef find_executable(name: str, env_name: str, extra: list[Path]) -> str | None:\n    for candidate in _candidate_paths(env_name, extra):\n        if candidate.is_file():\n            return str(candidate)\n    return shutil.which(name)\n\n\ndef discover_adb() -> str | None:\n    local = os.environ.get(\"LOCALAPPDATA\", \"\")\n    user_profile = os.environ.get(\"USERPROFILE\", \"\")\n    craft_root = Path.home() / \".dsh\" / \"plugins-data\" / \"craft-anything\"\n    tools = APP_DIR / \"tools\"\n    candidates = [\n        tools / \"adb.exe\",\n        tools / \"platform-tools\" / \"adb.exe\",\n        Path(local) / \"Android\" / \"Sdk\" / \"platform-tools\" / \"adb.exe\",\n        Path(user_profile) / \"AppData\" / \"Local\" / \"Android\" / \"Sdk\" / \"platform-tools\" / \"adb.exe\",\n    ]\n    if tools.is_dir():\n        candidates.extend(tools.glob(\"**/adb.exe\"))\n    for candidate in craft_root.glob(\"*/CraftAnythingData/engines/adb/adb.exe\"):\n        candidates.append(candidate)\n    return find_executable(\"adb\", \"ADB_PATH\", candidates)\n\n\ndef discover_scrcpy() -> str | None:\n    candidates = [APP_DIR / \"tools\" / \"scrcpy.exe\", APP_DIR / \"scrcpy.exe\"]\n    tools = APP_DIR / \"tools\"\n    if tools.is_dir():\n        candidates.extend(tools.glob(\"**/scrcpy.exe\"))\n    return find_executable(\"scrcpy\", \"SCRCPY_PATH\", candidates)\n\n\ndef discover_scrcpy_server(scrcpy_path: str | None) -> Path | None:\n    candidates: list[Path] = []\n    if scrcpy_path:\n        base = Path(scrcpy_path).parent\n        candidates.extend([base / \"scrcpy-server\", base / \"scrcpy-server.jar\"])\n    tools = APP_DIR / \"tools\"\n    if tools.is_dir():\n        candidates.extend(tools.glob(\"**/scrcpy-server\"))\n        candidates.extend(tools.glob(\"**/scrcpy-server.jar\"))\n    for candidate in candidates:\n        if candidate.is_file():\n            return candidate\n    return None\n\n\ndef detect_mtp_phones() -> list[str]:\n    \"\"\"Windows PnP names of phones currently attached as MTP only.\n\n    A phone that shows up as a Portable Device (WPD) is physically connected\n    with a working data cable, but it exposes no ADB interface — which almost\n    always means USB debugging is off rather than a missing driver.\n    \"\"\"\n    if os.name != \"nt\":\n        return []\n    script = (\n        \"Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | \"\n        \"Where-Object { $_.Class -eq 'WPD' -and $_.Status -eq 'OK' } | \"\n        \"Select-Object -ExpandProperty FriendlyName\"\n    )\n    try:\n        result = subprocess.run(\n            [\"powershell\", \"-NoProfile\", \"-NonInteractive\", \"-Command\", script],\n            capture_output=True, text=True, encoding=\"utf-8\", errors=\"replace\",\n            timeout=12,\n        )\n    except (OSError, subprocess.SubprocessError):\n        return []\n    return [line.strip() for line in result.stdout.splitlines() if line.strip()]\n\n\ndef detect_adb_interfaces() -> list[str]:\n    script = (\n        \"Get-PnpDevice -PresentOnly -ErrorAction SilentlyContinue | \"\n        \"Where-Object { $_.FriendlyName -match 'ADB|Android' } | \"\n        \"Select-Object -ExpandProperty FriendlyName\"\n    )\n    try:\n        result = subprocess.run(\n            [\"powershell\", \"-NoProfile\", \"-NonInteractive\", \"-Command\", script],\n            capture_output=True, text=True, encoding=\"utf-8\", errors=\"replace\",\n            timeout=12,\n        )\n    except (OSError, subprocess.SubprocessError):\n        return []\n    return [line.strip() for line in result.stdout.splitlines() if line.strip()]\n\n\nclass Mapper:\n    def __init__(self, log: Callable[[str], None], profile: dict[str, Any]):\n        self.log = log\n        self.profile = profile\n        self.adb = discover_adb()\n        self.scrcpy = discover_scrcpy()\n        self.scrcpy_server = discover_scrcpy_server(self.scrcpy)\n        self.serial: str | None = None\n        self.transport: ScrcpyControlTransport | None = None\n        self.mapping = MappingEngine(profile, self._emit_touch)\n        self.stop_event = threading.Event()\n        self.hook_thread: threading.Thread | None = None\n        self.hook_thread_id: int | None = None\n        self.keyboard_hook = None\n        self.mouse_hook = None\n        self.keyboard_proc = None\n        self.mouse_proc = None\n        self.last_mouse: tuple[int, int] | None = None\n        self.capture_input = True\n        self.mirror_process: subprocess.Popen[Any] | None = None\n        self._transport_error_reported = False\n        self.send_queue: queue.Queue[tuple[str, int, float, float] | None] = queue.Queue(maxsize=8192)\n        self.sender_thread = threading.Thread(\n            target=self._sender_loop, name=\"usbmapper-sender\", daemon=True,\n        )\n        self.sender_thread.start()\n        self.dropped_events = 0\n        self.sent_events = 0\n        self.pick_mode = False\n        self.finger_mode = False\n        self._finger_down = False\n        self._finger_pos = (0.5, 0.5)\n        self._finger_hotkey = vk_for_name(\n            profile.get(\"hotkeys\", {}).get(\"finger_toggle\", \"F5\")\n        ) or 0x74  # F5\n        self.hooks_failed = False\n        self._key_log_at: dict[str, float] = {}\n        self.pointer_click = bool(profile.get(\"mouse\", {}).get(\"pointer_click\", False))\n        self.look_lock = bool(profile.get(\"mouse\", {}).get(\"look_lock\", True))\n        self._pointer_down_hit = False\n        self._mirror_hwnd: int | None = None\n        self._panic_thread: threading.Thread | None = None\n        self._mod_ctrl = False\n        self._mod_alt = False\n        self._mod_shift = False\n        self._link_lost = False\n        self.mirror_started = False\n        self.trace_keys = False\n        self._last_key_at = 0.0\n        self._no_key_warned = False\n        self._monitor_stop = threading.Event()\n        self._monitor: threading.Thread | None = None\n        threading.Thread(target=self._ticker_loop, name=\"usbmapper-tick\", daemon=True).start()\n\n    def _ticker_loop(self) -> None:\n        \"\"\"Drive held-button micro movement (jitter) at ~60 Hz.\"\"\"\n        ticks = 0\n        while True:\n            time.sleep(1.0 / 60.0)\n            try:\n                self.mapping.tick()\n            except Exception:\n                pass\n            ticks += 1\n            if ticks % 60:\n                continue\n            # Once a second: warn if capture is on but no key ever arrives.\n            if self.hook_thread and self.hook_thread.is_alive() and not self._no_key_warned:\n                if time.monotonic() - self._last_key_at > 8:\n                    self._no_key_warned = True\n                    self.log(\"捕获已开启，但 8 秒内没收到任何按键/鼠标事件\")\n                    self.log(\"  请按一下 W 或鼠标左键；若这里仍无「捕获 …」日志，运行：\")\n                    self.log(\"  python controller.py --keys\")\n\n    def run_adb(self, args: list[str], *, serial: bool = True, timeout: float = 15) -> subprocess.CompletedProcess[str] | None:\n        if not self.adb:\n            self.log(\"找不到 adb：请设置 ADB_PATH，或把 adb.exe 放入 pc-controller/tools/\")\n            return None\n        command = [self.adb]\n        if serial and self.serial:\n            command.extend([\"-s\", self.serial])\n        command.extend(args)\n        try:\n            return subprocess.run(\n                command, capture_output=True, text=True,\n                encoding=\"utf-8\", errors=\"replace\", timeout=timeout,\n                env=adb_env(),\n            )\n        except subprocess.TimeoutExpired:\n            self.log(f\"adb 超时（{timeout:.0f}s）：{' '.join(args)}；可能有别的 adb 占着 5037 端口\")\n            return None\n        except (OSError, subprocess.SubprocessError) as exc:\n            self.log(f\"adb 执行失败：{exc}\")\n            return None\n\n    @staticmethod\n    def adb_detail(result: subprocess.CompletedProcess[str]) -> str:\n        parts = [part.strip() for part in (result.stdout, result.stderr) if part and part.strip()]\n        return \" / \".join(parts) if parts else f\"无输出（exit={result.returncode}）\"\n\n    def _restart_adb_server(self) -> subprocess.CompletedProcess[str] | None:\n        self.run_adb([\"kill-server\"], serial=False)\n        time.sleep(0.4)\n        started = self.run_adb([\"start-server\"], serial=False, timeout=20)\n        if started is None:\n            return None\n        if started.returncode != 0:\n            self.log(f\"adb start-server 失败（exit={started.returncode}）：{self.adb_detail(started)}\")\n        return self.run_adb([\"devices\"], serial=False)\n\n    def connect(self) -> bool:\n        if self.transport and self.transport.sock:\n            return True\n        result = self.run_adb([\"devices\"], serial=False)\n        if result is None:\n            self.log(\"adb 无法执行：请确认 tools/platform-tools/adb.exe 存在，或设置 ADB_PATH\")\n            return False\n        if result.returncode != 0:\n            self.log(f\"adb devices 失败（exit={result.returncode}）：{self.adb_detail(result)}\")\n            self.log(\"尝试重启 adb server 后重试…\")\n            result = self._restart_adb_server()\n            if result is None or result.returncode != 0:\n                self.log(\"重启 adb server 后仍然失败；请在 PowerShell 里手动执行：\")\n                self.log(f'  \"{self.adb}\" kill-server')\n                self.log(f'  \"{self.adb}\" devices')\n                return False\n            self.log(\"adb server 已重启\")\n\n        devices: list[str] = []\n        unauthorized: list[str] = []\n        other: list[str] = []\n        for line in result.stdout.splitlines()[1:]:\n            fields = line.strip().split()\n            if len(fields) < 2:\n                continue\n            serial, state = fields[0], fields[1]\n            if state == \"device\":\n                devices.append(serial)\n            elif state == \"unauthorized\":\n                unauthorized.append(serial)\n            else:\n                other.append(f\"{serial}({state})\")\n\n        if unauthorized:\n            self.log(f\"手机未授权调试：{', '.join(unauthorized)}\")\n            self.log(\"请在手机屏幕上点「允许 USB 调试」（可勾选「一律允许」），然后重新点连接\")\n        if other:\n            self.log(f\"设备状态异常：{', '.join(other)}；可尝试重新插拔数据线\")\n        if not devices:\n            if not unauthorized and not other:\n                phones = detect_mtp_phones()\n                interfaces = detect_adb_interfaces()\n                if phones and not interfaces:\n                    self.log(f\"检测到手机已用数据线连上（MTP 模式）：{', '.join(phones)}\")\n                    self.log(\"但系统里没有 ADB 接口 —— 这不是驱动问题，是 USB 调试没开：\")\n                    self.log(\"  1) 设置 → 我的设备 → 全部参数 → 连点「MIUI 版本」7 次进开发者模式\")\n                    self.log(\"  2) 设置 → 更多设置 → 开发者选项 → 打开「USB 调试」\")\n                    self.log(\"  3) 下拉通知栏，把「USB 用途」改成「传输文件(MTP)」\")\n                    self.log(\"  4) 手机会弹「允许 USB 调试吗」，勾「一律允许」并确定\")\n                    self.log(\"  5) 再点一次「连接 Android」\")\n                elif phones and interfaces:\n                    self.log(f\"检测到 ADB 接口（{', '.join(interfaces)}）但 adb 列表为空：\")\n                    self.log(\"  多半是授权没勾「一律允许」，或旧授权失效；可在开发者选项里\")\n                    self.log(\"  点「撤销 USB 调试授权」后重新插线授权\")\n                else:\n                    self.log(\"adb 没看到任何设备，常见原因：\")\n                    self.log(\"  1) 数据线是「只充电线」，换一根能传数据的\")\n                    self.log(\"  2) 手机没开「开发者选项 → USB 调试」\")\n                    self.log(\"  3) 手机 USB 模式选成了「仅充电」，改成「文件传输/MTP」\")\n                    self.log(\"  4) 缺厂商驱动（小米/华为/OPPO 等需要装自己的 USB 驱动）\")\n                    self.log(\"  5) 另一个 adb（Android Studio / 手机助手）占着 5037 端口\")\n            return False\n        if len(devices) > 1:\n            self.log(f\"发现 {len(devices)} 台设备，默认选择第一台：{devices[0]}\")\n        self.serial = devices[0]\n        self._ensure_sender()\n        if not self.scrcpy_server:\n            self.log(\"找不到 scrcpy-server；请解压 scrcpy-win64-v3.3.3.zip 到 pc-controller/tools/\")\n            self.serial = None\n            return False\n        try:\n            self.transport = ScrcpyControlTransport(\n                self.adb, self.serial, self.scrcpy_server, PORT, self.log,\n                env=adb_env(),\n            )\n            self.transport.connect()\n            self._transport_error_reported = False\n            self.log(f\"已连接 {self.serial}，USB scrcpy control 通道已建立\")\n            return True\n        except (OSError, ScrcpyControlError, subprocess.SubprocessError) as exc:\n            self.log(f\"建立 scrcpy control 失败：{exc}\")\n            if self.transport:\n                self.transport.close()\n            self.transport = None\n            self.serial = None\n            return False\n\n    def _report_focus(self, label: str, delay: float = 1.0) -> None:\n        \"\"\"Read the phone's focused window a moment later, so the log proves\n        whether an injected action actually changed anything.\"\"\"\n        def worker() -> None:\n            time.sleep(delay)\n            result = self.run_adb([\"shell\", \"dumpsys\", \"window\"])\n            if not result or result.returncode != 0:\n                return\n            for line in result.stdout.splitlines():\n                if \"mCurrentFocus\" in line:\n                    self.log(f\"{label} 之后的界面：{line.strip()}\")\n                    return\n        threading.Thread(target=worker, name=\"usbmapper-focus\", daemon=True).start()\n\n    def send_test_tap(self, x: float = 0.5, y: float = 0.5) -> bool:\n        transport = self.transport\n        if not transport or not transport.ready:\n            self.log(\"还没就绪：请先连接 Android 并启动画面镜像\")\n            return False\n        transport.send_touch(\"down\", 99, x, y)\n        transport.send_touch(\"up\", 99, x, y)\n        self.log(f\"已向屏幕中心发送一次点击（{x:.2f},{y:.2f}）\")\n        return True\n\n    def send_test_key(self, keycode: int = 4, name: str = \"BACK\") -> bool:\n        transport = self.transport\n        if not transport or not transport.sock:\n            self.log(\"还没就绪：请先连接 Android\")\n            return False\n        transport.send_keycode(keycode, True)\n        transport.send_keycode(keycode, False)\n        self.log(f\"已发送 {name} 键\")\n        self._report_focus(name)\n        return True\n\n    def screenshot_png(self) -> bytes | None:\n        \"\"\"Grab one frame over adb (works without the mirror window).\"\"\"\n        if not self.adb or not self.serial:\n            self.log(\"请先连接 Android\")\n            return None\n        try:\n            result = subprocess.run(\n                [self.adb, \"-s\", self.serial, \"exec-out\", \"screencap\", \"-p\"],\n                capture_output=True, timeout=20, env=adb_env(),\n            )\n        except (OSError, subprocess.SubprocessError) as exc:\n            self.log(f\"截图失败：{exc}\")\n            return None\n        if result.returncode != 0 or not result.stdout:\n            self.log(\"截图失败：adb screencap 无输出\")\n            return None\n        data = result.stdout\n        if not data.startswith(b\"\\x89PNG\"):\n            self.log(\"截图失败：返回的不是 PNG\")\n            return None\n        return data\n\n    def _clear_stale_mirror_forward(self) -> None:\n        \"\"\"Drop leftover scrcpy port forwards from a mirror that was killed.\n\n        scrcpy's client normally removes its own `tcp:2718x -> localabstract:\n        scrcpy_*` forward on exit; a force-killed mirror leaves it behind, and\n        the next mirror start then fails with\n        \"bind: [10013] ... retrying on 27184\".\n        \"\"\"\n        if self.mirror_process and self.mirror_process.poll() is None:\n            return\n        result = self.run_adb([\"forward\", \"--list\"], serial=False)\n        if not result or result.returncode != 0:\n            return\n        for line in result.stdout.splitlines():\n            parts = line.split()\n            if len(parts) < 3:\n                continue\n            local, remote = parts[1], parts[2]\n            if local.startswith(\"tcp:2718\") and remote.startswith(\"localabstract:scrcpy_\"):\n                self.run_adb([\"forward\", \"--remove\", local], serial=False)\n                self.log(f\"清理了残留的镜像端口转发：{local}\")\n\n    def start_mirror(self) -> bool:\n        if not self.serial:\n            self.log(\"请先点击“连接 Android”\")\n            return False\n        if not self.scrcpy:\n            self.log(\"找不到 scrcpy.exe；请运行 python fetch_tools.py 下载运行包\")\n            return False\n        if self.mirror_process and self.mirror_process.poll() is None:\n            self.log(\"画面镜像已经运行\")\n            return True\n        self._clear_stale_mirror_forward()\n        try:\n            self.mirror_process = subprocess.Popen(\n                [\n                    self.scrcpy, \"-s\", self.serial,\n                    \"--window-title\", \"USB Mapper Preview\",\n                    # --stay-awake needs the control channel, which --no-control\n                    # disables; screen-on is requested by our control server\n                    # instead (stay_awake=true), so do not pass it here.\n                    \"--no-audio\", \"--no-control\",\n                ],\n                cwd=str(Path(self.scrcpy).parent),\n                stdout=subprocess.PIPE, stderr=subprocess.STDOUT,\n                text=True, encoding=\"utf-8\", errors=\"replace\", bufsize=1,\n                env=adb_env(),\n            )\n        except (OSError, subprocess.SubprocessError) as exc:\n            self.log(f\"启动画面镜像失败：{exc}\")\n            return False\n        threading.Thread(\n            target=self._read_mirror_log, args=(self.mirror_process,),\n            name=\"usbmapper-mirror-log\", daemon=True,\n        ).start()\n        self.mirror_started = True\n        self._link_lost = False\n        self._start_monitor()\n        self.log(\"画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送\")\n        return True\n\n    def _read_mirror_log(self, process: subprocess.Popen[Any]) -> None:\n        if not process.stdout:\n            return\n        for line in process.stdout:\n            text = line.strip()\n            if not text:\n                continue\n            if \"Texture:\" in text:\n                match = re.search(r\"Texture:\\s*(\\d+)x(\\d+)\", text)\n                if match and self.transport:\n                    width, height = int(match.group(1)), int(match.group(2))\n                    self.transport.set_video_size(width, height)\n                    self._mirror_hwnd = self.find_mirror_hwnd()\n                    self.log(f\"视频尺寸已同步：{width}x{height}，可以开始捕获键鼠\")\n                    continue\n            if \"ERROR\" in text or \"WARN\" in text:\n                self.log(text)\n        self.log(\"画面镜像已退出；自动停止键鼠捕获，避免输入被锁住\")\n        self.mirror_started = False\n        self._link_lost = True\n        self.stop_hooks()\n\n    def set_profile(self, profile: dict[str, Any]) -> None:\n        self.stop_hooks()\n        self.profile = profile\n        self.mapping = MappingEngine(profile, self._emit_touch)\n        self.pointer_click = bool(profile.get(\"mouse\", {}).get(\"pointer_click\", False))\n        self.log(\"鼠标模式：\" + (\"指针模式（移动=不动手机，左键=点鼠标所在位置）\"\n                                 if self.pointer_click else \"摇杆/开火模式（固定键位坐标）\"))\n\n    def _emit_touch(self, action: str, pointer_id: int, x: float, y: float) -> None:\n        # Called from the low-level hook callback: never block here, or Windows\n        # will time out the hook and stop delivering input.\n        try:\n            self.send_queue.put_nowait((action, pointer_id, x, y))\n        except queue.Full:\n            self.dropped_events += 1\n\n    def _ensure_sender(self) -> None:\n        \"\"\"The sender must never die: a dead sender means events queue up\n        forever and the user sees a \"fake capture\" (keys swallowed, phone idle).\n        \"\"\"\n        if self.sender_thread and self.sender_thread.is_alive():\n            return\n        self.sender_thread = threading.Thread(\n            target=self._sender_loop, name=\"usbmapper-sender\", daemon=True,\n        )\n        self.sender_thread.start()\n\n    def _sender_loop(self) -> None:\n        while True:\n            item = self.send_queue.get()\n            if item is None:\n                continue\n            transport = self.transport\n            if not transport or not transport.sock:\n                continue\n            try:\n                if transport.send_touch(*item):\n                    self.sent_events += 1\n                elif not self._transport_error_reported:\n                    self.log(\"视频尺寸未知，事件被丢弃：请重新启动画面镜像\")\n                    self._transport_error_reported = True\n            except (OSError, ScrcpyControlError) as exc:\n                if not self._transport_error_reported:\n                    self.log(f\"触控通道已断开：{exc}\")\n                    self._transport_error_reported = True\n\n    def _flush_sender(self, timeout: float = 1.0) -> None:\n        deadline = time.monotonic() + timeout\n        while not self.send_queue.empty() and time.monotonic() < deadline:\n            time.sleep(0.01)\n\n    def start_hooks(self) -> bool:\n        if not self.transport or not self.transport.sock:\n            self.log(\"请先连接 Android\")\n            return False\n        if not self.transport.ready:\n            self.log(\"视频尺寸尚未就绪：请先启动画面镜像，等日志出现“视频尺寸已同步”\")\n            return False\n        if not self._transport_alive():\n            self.log(\"USB 控制通道已经断开，请重新点「连接 Android」\")\n            return False\n        if self.mirror_started and (not self.mirror_process or self.mirror_process.poll() is not None):\n            self.log(\"画面镜像已经退出，请重新启动镜像后再捕获\")\n            return False\n        if self.hook_thread and self.hook_thread.is_alive():\n            return True\n        self._link_lost = False\n        self.stop_event.clear()\n        self._mod_ctrl = self._mod_alt = self._mod_shift = False\n        self.last_mouse = None\n        self._transport_error_reported = False\n        self.hooks_failed = False\n        self._ensure_sender()\n        self.sent_events = 0\n        self._last_key_at = time.monotonic()\n        self._no_key_warned = False\n        self.hook_thread = threading.Thread(target=self._hook_loop, name=\"usbmapper-hooks\", daemon=True)\n        self.hook_thread.start()\n        for _ in range(50):\n            if self.keyboard_hook or self.hooks_failed:\n                break\n            time.sleep(0.02)\n        if self.hooks_failed:\n            self.hook_thread = None\n            return False\n        bindings = self.profile.get(\"bindings\", {})\n        listing = \", \".join(sorted(bindings))\n        self.log(f\"当前配置绑定 {len(bindings)} 个键：{listing}\")\n        if not any(b.get(\"kind\") == \"joystick\" for b in bindings.values()):\n            self.log(\"注意：这个配置里没有摇杆(WASD)绑定，移动键不会有反应\")\n        self._start_panic_watchdog()\n        self._start_monitor()\n        self.log(\"键鼠捕获已启动；按映射键会发送到 Android\")\n        self.log(\"退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）\")\n        return True\n\n    def _unhook_all(self) -> None:\n        \"\"\"Unhook unconditionally; never rely on the hook thread to do it.\n\n        If the message loop is blocked or the thread already died, the hooks\n        would otherwise stay installed and keep swallowing input — that is the\n        \"fake capture\" the user sees after pressing stop.\n        \"\"\"\n        if self.keyboard_hook:\n            USER32.UnhookWindowsHookEx(self.keyboard_hook)\n            self.keyboard_hook = None\n        if self.mouse_hook:\n            USER32.UnhookWindowsHookEx(self.mouse_hook)\n            self.mouse_hook = None\n\n    def stop_hooks(self) -> None:\n        self.stop_event.set()\n        # Unhook first: this is the only thing that actually returns input.\n        self._unhook_all()\n        try:\n            self.mapping.release_all()\n        except Exception:\n            pass\n        self._flush_sender(timeout=0.3)\n        self.last_mouse = None\n        self._mod_ctrl = self._mod_alt = self._mod_shift = False\n        if self.hook_thread_id:\n            USER32.PostThreadMessageW(self.hook_thread_id, WM_QUIT, 0, 0)\n        if self.hook_thread and self.hook_thread.is_alive():\n            self.hook_thread.join(timeout=1)\n        self.hook_thread = None\n        self.hook_thread_id = None\n\n    def disconnect(self) -> None:\n        self.stop_hooks()\n        self._monitor_stop.set()\n        self._monitor = None\n        self.mirror_started = False\n        if self.transport:\n            self.transport.close()\n            self.transport = None\n        if self.mirror_process and self.mirror_process.poll() is None:\n            self.mirror_process.terminate()\n            try:\n                self.mirror_process.wait(timeout=2)\n            except subprocess.TimeoutExpired:\n                self.mirror_process.kill()\n        self.mirror_process = None\n        self.serial = None\n        self.log(\"已断开\")\n\n    def _hook_loop(self) -> None:\n        user32 = USER32\n        kernel32 = KERNEL32\n        self.hook_thread_id = kernel32.GetCurrentThreadId()\n        self.keyboard_proc = KeyboardProc(self._keyboard_callback)\n        self.mouse_proc = MouseProc(self._mouse_callback)\n        module = kernel32.GetModuleHandleW(None)\n        self.keyboard_hook = user32.SetWindowsHookExW(\n            WH_KEYBOARD_LL, ctypes.cast(self.keyboard_proc, ctypes.c_void_p), module, 0,\n        )\n        if self._need_mouse_hook():\n            self.mouse_hook = user32.SetWindowsHookExW(\n                WH_MOUSE_LL, ctypes.cast(self.mouse_proc, ctypes.c_void_p), module, 0,\n            )\n        else:\n            self.mouse_hook = None\n            self.log(\"当前配置不接管鼠标（没有 look / pointer_click），鼠标完全不受影响\")\n        if not self.keyboard_hook:\n            error = ctypes.get_last_error()\n            self.hooks_failed = True\n            self.log(f\"安装 Windows 键盘钩子失败（WinError {error}）\")\n            if error == 5:\n                self.log(\"被拒绝访问：多半是安全软件（360/火绒/杀软）拦了键盘钩子，放行本程序后重试\")\n            elif error == 1400:\n                self.log(\"无效窗口句柄；请重启控制器\")\n            if self.mouse_hook:\n                user32.UnhookWindowsHookEx(self.mouse_hook)\n            self.mouse_hook = None\n            return\n        self.log(\"Windows 输入钩子已安装（键盘\" + (\" + 鼠标）\" if self.mouse_hook else \"）\"))\n        msg = wintypes.MSG()\n        while not self.stop_event.is_set():\n            result = user32.GetMessageW(ctypes.byref(msg), None, 0, 0)\n            if result <= 0:\n                break\n            user32.TranslateMessage(ctypes.byref(msg))\n            user32.DispatchMessageW(ctypes.byref(msg))\n        if self.keyboard_hook:\n            user32.UnhookWindowsHookEx(self.keyboard_hook)\n        if self.mouse_hook:\n            user32.UnhookWindowsHookEx(self.mouse_hook)\n        self.keyboard_hook = None\n        self.mouse_hook = None\n\n    def _call_next(self, hook, n_code: int, w_param: int, l_param: int) -> int:\n        if not hook:\n            return 0\n        return USER32.CallNextHookEx(hook, n_code, w_param, l_param)\n\n    def trigger_panic(self) -> None:\n        \"\"\"Release every hook from inside the hook thread (Ctrl+Alt+Q).\"\"\"\n        self.panic_release(\"Ctrl+Alt+Q\")\n\n    def _start_panic_watchdog(self) -> None:\n        if self._panic_thread and self._panic_thread.is_alive():\n            return\n        self._panic_thread = threading.Thread(\n            target=self._panic_watchdog, name=\"usbmapper-panic\", daemon=True,\n        )\n        self._panic_thread.start()\n\n    def _panic_watchdog(self) -> None:\n        \"\"\"Poll the physical keys instead of trusting the hook callback.\n\n        A slow low-level callback can be dropped by Windows, so the escape\n        hatch must not depend on the hook still being called.\n        \"\"\"\n        user32 = USER32\n        while not self.stop_event.is_set():\n            if user32.GetAsyncKeyState(PANIC_VK_ALT) & 0x8000:\n                self.panic_release(\"F12\")\n                return\n            if self._panic_pressed() and user32.GetAsyncKeyState(PANIC_VK) & 0x8000:\n                self.panic_release(\"Ctrl+Alt+Q\")\n                return\n            time.sleep(0.04)\n\n    def panic_release(self, reason: str) -> None:\n        user32 = USER32\n        self.stop_event.set()\n        # Unhooking is what actually returns input to Windows; do it first and\n        # from whichever thread noticed, so a stuck hook cannot block recovery.\n        if self.keyboard_hook:\n            user32.UnhookWindowsHookEx(self.keyboard_hook)\n            self.keyboard_hook = None\n        if self.mouse_hook:\n            user32.UnhookWindowsHookEx(self.mouse_hook)\n            self.mouse_hook = None\n        try:\n            self.mapping.release_all()\n        except Exception:\n            pass\n        if self.hook_thread_id:\n            user32.PostThreadMessageW(self.hook_thread_id, WM_QUIT, 0, 0)\n        self.log(f\"⛔ 已释放键鼠（{reason}），电脑输入恢复正常\")\n\n    def _key_down(self, *virtual_keys: int) -> bool:\n        \"\"\"Check a key plus its left/right variants.\n\n        GetAsyncKeyState(VK_MENU) is not reliable on every keyboard/driver;\n        the L/R specific codes usually are, so test all of them.\n        \"\"\"\n        user32 = USER32\n        return any(user32.GetAsyncKeyState(vk) & 0x8000 for vk in virtual_keys)\n\n    def _panic_pressed(self) -> bool:\n        return self._key_down(VK_CONTROL, 0xA2, 0xA3) and self._key_down(VK_MENU, 0xA4, 0xA5)\n\n    def _alt_down(self) -> bool:\n        return self._key_down(VK_MENU, 0xA4, 0xA5)\n\n    def find_mirror_hwnd(self) -> int | None:\n        user32 = USER32\n        found: list[int] = []\n\n        @WNDENUMPROC\n        def enum_proc(hwnd, _lparam):\n            length = user32.GetWindowTextLengthW(hwnd)\n            if length:\n                buffer = ctypes.create_unicode_buffer(length + 1)\n                user32.GetWindowTextW(hwnd, buffer, length + 1)\n                if \"USB Mapper\" in buffer.value and user32.IsWindowVisible(hwnd):\n                    found.append(int(hwnd))\n                    return False\n            return True\n\n        user32.EnumWindows(enum_proc, 0)\n        return found[0] if found else None\n\n    def _mirror_is_foreground(self) -> bool:\n        if not self._mirror_hwnd:\n            self._mirror_hwnd = self.find_mirror_hwnd()\n        if not self._mirror_hwnd:\n            return False\n        user32 = USER32\n        if not user32.IsWindow(self._mirror_hwnd):\n            self._mirror_hwnd = None\n            return False\n        return int(user32.GetForegroundWindow()) == self._mirror_hwnd\n\n    def _keyboard_callback(self, n_code: int, w_param: int, l_param: int) -> int:\n        if n_code >= 0:\n            data = ctypes.cast(l_param, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents\n            vk = int(data.vkCode)\n            down = w_param in (WM_KEYDOWN, WM_SYSKEYDOWN)\n            up = w_param in (WM_KEYUP, WM_SYSKEYUP)\n            if down or up:\n                self._last_key_at = time.monotonic()\n            if self.trace_keys:\n                name = VK_NAMES.get(vk, f\"VK_{vk:02X}\")\n                bound = name in self.profile.get(\"bindings\", {})\n                self.log(\n                    f\"按键 vk=0x{vk:02X} name={name} {'↓' if down else '↑'} \"\n                    f\"保护={vk in PROTECTED_VK} 绑定={bound}\"\n                )\n            # Track modifiers from the hook event stream itself.\n            # GetAsyncKeyState turned out to be unreliable in this setup, so the\n            # escape hatch must not depend on it.\n            if vk in (0xA2, 0xA3):\n                self._mod_ctrl = down\n            elif vk in (0xA4, 0xA5):\n                self._mod_alt = down\n            elif vk in (0xA0, 0xA1):\n                self._mod_shift = down\n            if down and vk == PANIC_VK_ALT:\n                self.panic_release(\"F12\")\n                return 0\n            if down and vk == self._finger_hotkey:\n                self.toggle_finger_mode()\n                return 1\n            if down and vk == PANIC_VK and self._mod_ctrl and self._mod_alt:\n                self.panic_release(\"Ctrl+Alt+Q\")\n                return 0\n            if vk in PROTECTED_VK:\n                return self._call_next(self.keyboard_hook, n_code, w_param, l_param)\n            # While Alt or Ctrl is held the user is using a system shortcut\n            # (Alt+Tab, Alt+Space, Ctrl+C...), so pause mapping entirely:\n            # otherwise Alt+Space would fire the SPACE tap into the phone.\n            if self._mod_alt or self._mod_ctrl:\n                return self._call_next(self.keyboard_hook, n_code, w_param, l_param)\n            name = VK_NAMES.get(vk, f\"VK_{vk:02X}\")\n            if (down or up) and name in self.profile.get(\"bindings\", {}):\n                self._log_key_event(name, down)\n                try:\n                    self.mapping.key(name, down)\n                except Exception:\n                    pass\n                if self.capture_input:\n                    return 1\n        return self._call_next(self.keyboard_hook, n_code, w_param, l_param)\n\n    def _log_key_event(self, name: str, down: bool) -> None:\n        \"\"\"Report captured keys, rate-limited so held keys do not flood the log.\"\"\"\n        now = time.monotonic()\n        last = self._key_log_at.get(name, 0.0)\n        if now - last < 0.8:\n            return\n        self._key_log_at[name] = now\n        self.log(f\"捕获 {name} {'↓' if down else '↑'} → 发送到手机\")\n\n    def _mirror_client_geometry(self) -> tuple[int, int, int, int] | None:\n        \"\"\"Screen position and client size of the mirror window, if present.\"\"\"\n        user32 = USER32\n        hwnd = self._mirror_hwnd or self.find_mirror_hwnd()\n        if not hwnd:\n            return None\n        self._mirror_hwnd = hwnd\n        if not user32.IsWindow(hwnd):\n            self._mirror_hwnd = None\n            return None\n        rect = wintypes.RECT()\n        if not user32.GetClientRect(hwnd, ctypes.byref(rect)):\n            return None\n        origin = wintypes.POINT(0, 0)\n        if not user32.ClientToScreen(hwnd, ctypes.byref(origin)):\n            return None\n        return origin.x, origin.y, rect.right, rect.bottom\n\n    def pointer_to_normalized(self, screen_x: int, screen_y: int) -> tuple[float, float] | None:\n        \"\"\"Map a screen pixel to phone coordinates inside the mirrored video area.\"\"\"\n        geometry = self._mirror_client_geometry()\n        transport = self.transport\n        if not geometry or not transport or not transport.video_width or not transport.video_height:\n            return None\n        origin_x, origin_y, client_w, client_h = geometry\n        cx, cy = screen_x - origin_x, screen_y - origin_y\n        if not (0 <= cx < client_w and 0 <= cy < client_h):\n            return None\n        video_w, video_h = transport.video_width, transport.video_height\n        scale = min(client_w / video_w, client_h / video_h)\n        drawn_w, drawn_h = video_w * scale, video_h * scale\n        offset_x, offset_y = (client_w - drawn_w) / 2, (client_h - drawn_h) / 2\n        nx = (cx - offset_x) / drawn_w\n        ny = (cy - offset_y) / drawn_h\n        if not (0.0 <= nx <= 1.0 and 0.0 <= ny <= 1.0):\n            return None\n        return nx, ny\n\n    def send_pointer_click(self, x: float, y: float) -> None:\n        try:\n            self.send_queue.put_nowait((\"down\", 99, x, y))\n            self.send_queue.put_nowait((\"up\", 99, x, y))\n        except queue.Full:\n            self.dropped_events += 2\n\n    def _transport_alive(self) -> bool:\n        \"\"\"True when the control socket is still open (peek, never consume).\"\"\"\n        transport = self.transport\n        if not transport or not transport.sock:\n            return False\n        try:\n            readable, _, _ = select.select([transport.sock], [], [], 0)\n            if not readable:\n                return True\n            return bool(transport.sock.recv(1, socket.MSG_PEEK))\n        except (OSError, ValueError):\n            return False\n\n    def link_ok(self) -> bool:\n        if not self._transport_alive():\n            return False\n        if self.mirror_started:\n            return bool(self.mirror_process and self.mirror_process.poll() is None)\n        return False\n\n    def _start_monitor(self) -> None:\n        if self._monitor and self._monitor.is_alive():\n            return\n        self._monitor_stop.clear()\n        self._monitor = threading.Thread(\n            target=self._monitor_loop, name=\"usbmapper-monitor\", daemon=True,\n        )\n        self._monitor.start()\n\n    def _monitor_loop(self) -> None:\n        \"\"\"Drop capture the moment the USB link or the mirror window disappears.\n\n        Without this the hooks keep swallowing input after the phone is\n        unplugged, which is exactly how the user gets locked out.\n        \"\"\"\n        while not self._monitor_stop.is_set():\n            time.sleep(0.8)\n            if not self.hook_thread or not self.hook_thread.is_alive():\n                continue\n            if not self._transport_alive():\n                self._link_lost = True\n                self.panic_release(\"USB 连接已断开\")\n                continue\n            if self.mirror_started and (not self.mirror_process or self.mirror_process.poll() is not None):\n                self._link_lost = True\n                self.panic_release(\"画面镜像已关闭\")\n\n    def _need_mouse_hook(self) -> bool:\n        \"\"\"The mouse hook is always installed; it never swallows movement.\n\n        Keeping it on means finger mode (F5) can be toggled at any time\n        without reloading the profile.\n        \"\"\"\n        return True\n\n    def toggle_finger_mode(self, on: bool | None = None) -> bool:\n        self.finger_mode = (not self.finger_mode) if on is None else bool(on)\n        if not self.finger_mode and self._finger_down:\n            self._finger_down = False\n            self._queue_touch(\"up\", 99, *self._finger_pos)\n        self.log(\n            \"手指模式：开 —— 左键=手指按下，按住拖动=滑动，松开=抬起\"\n            if self.finger_mode else \"手指模式：关\"\n        )\n        return self.finger_mode\n\n    def _queue_touch(self, action: str, pointer_id: int, x: float, y: float) -> None:\n        try:\n            self.send_queue.put_nowait((action, pointer_id, x, y))\n        except queue.Full:\n            self.dropped_events += 1\n\n    def _handle_mouse_move(self, point: tuple[int, int]) -> None:\n        \"\"\"Never swallow mouse movement: a swallowed move locks the user out.\n\n        Look control only runs while the mirror window is the foreground\n        window, and holding Alt temporarily releases the cursor so the user can\n        still reach other windows and the close button.\n        \"\"\"\n        if self.finger_mode:\n            if self._finger_down:\n                normalized = self.pointer_to_normalized(*point)\n                if normalized:\n                    self._finger_pos = normalized\n                    self._queue_touch(\"move\", 99, *normalized)\n            self.last_mouse = point\n            return\n        if self.pointer_click:\n            self.last_mouse = point\n            return\n        if not self._mirror_is_foreground():\n            self.last_mouse = point\n            return\n        user32 = USER32\n        if self._mod_alt:\n            self.last_mouse = point\n            return\n        if self.last_mouse is None:\n            self.last_mouse = point\n            return\n        dx, dy = point[0] - self.last_mouse[0], point[1] - self.last_mouse[1]\n        self.last_mouse = point\n        if abs(dx) + abs(dy) < 1:\n            return\n        self.mapping.mouse(dx, dy)\n        if self.look_lock:\n            geometry = self._mirror_client_geometry()\n            if geometry:\n                origin_x, origin_y, width, height = geometry\n                center = (origin_x + width // 2, origin_y + height // 2)\n                user32.SetCursorPos(center[0], center[1])\n                self.last_mouse = center\n\n    def _mouse_callback(self, n_code: int, w_param: int, l_param: int) -> int:\n        if n_code >= 0:\n            data = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents\n            point = (int(data.pt.x), int(data.pt.y))\n            if w_param == WM_MOUSEMOVE:\n                try:\n                    self._handle_mouse_move(point)\n                except Exception:\n                    # A raise inside a low-level hook callback spams the\n                    # console and makes Windows drop the hook.\n                    pass\n                return self._call_next(self.mouse_hook, n_code, w_param, l_param)\n\n            if self.finger_mode and w_param in (WM_LBUTTONDOWN, WM_LBUTTONUP):\n                if w_param == WM_LBUTTONDOWN:\n                    normalized = self.pointer_to_normalized(*point)\n                    if normalized:\n                        self._finger_down = True\n                        self._finger_pos = normalized\n                        self._queue_touch(\"down\", 99, *normalized)\n                        return 1\n                    return self._call_next(self.mouse_hook, n_code, w_param, l_param)\n                if self._finger_down:\n                    self._finger_down = False\n                    self._queue_touch(\"up\", 99, *self._finger_pos)\n                    return 1\n                return self._call_next(self.mouse_hook, n_code, w_param, l_param)\n\n            if self.finger_mode and w_param in (WM_RBUTTONDOWN, WM_MBUTTONDOWN):\n                self.send_test_key(4 if w_param == WM_RBUTTONDOWN else 3,\n                                   \"BACK\" if w_param == WM_RBUTTONDOWN else \"HOME\")\n                return 1\n\n            if self.pointer_click and w_param in (WM_LBUTTONDOWN, WM_LBUTTONUP):\n                if w_param == WM_LBUTTONDOWN:\n                    normalized = self.pointer_to_normalized(*point)\n                    if normalized:\n                        if self.pick_mode:\n                            self.log(\n                                f\"拾取坐标 x={normalized[0]:.3f} y={normalized[1]:.3f}\"\n                                f\"  （\\\"x\\\": {normalized[0]:.3f}, \\\"y\\\": {normalized[1]:.3f}）\"\n                            )\n                            self._pointer_down_hit = True\n                            return 1\n                        self.send_pointer_click(*normalized)\n                        self._pointer_down_hit = True\n                        return 1\n                    self._pointer_down_hit = False\n                    return self._call_next(self.mouse_hook, n_code, w_param, l_param)\n                if self._pointer_down_hit:\n                    self._pointer_down_hit = False\n                    return 1\n                return self._call_next(self.mouse_hook, n_code, w_param, l_param)\n\n            if self.pointer_click and w_param in (WM_RBUTTONDOWN, WM_MBUTTONDOWN):\n                self.send_test_key(4 if w_param == WM_RBUTTONDOWN else 3,\n                                   \"BACK\" if w_param == WM_RBUTTONDOWN else \"HOME\")\n                return 1\n\n            mouse_name = mouse_button_name(w_param, int(data.mouseData))\n            if mouse_name and mouse_name in self.profile.get(\"bindings\", {}):\n                self.mapping.key(mouse_name, is_mouse_down(w_param))\n                if self.capture_input:\n                    return 1\n        return self._call_next(self.mouse_hook, n_code, w_param, l_param)\n\n\nclass App:\n    def __init__(self, root: tk.Tk, profile_path: Path, passthrough: bool = False):\n        self.root = root\n        self.root.title(\"USB Mapper · Windows 控制端\")\n        self.root.geometry(\"820x600\")\n        self.root.minsize(760, 480)\n        self.log_queue: queue.Queue[str] = queue.Queue()\n        self.log_path = APP_DIR / \"controller.log\"\n        try:\n            with self.log_path.open(\"a\", encoding=\"utf-8\") as stream:\n                stream.write(\"\\n\" + \"=\" * 60 + \"\\n\")\n                stream.write(time.strftime(\"[%Y-%m-%d %H:%M:%S] 启动\\n\"))\n        except OSError:\n            pass\n        self.profile_path = profile_path\n        self.profile = load_profile(profile_path)\n        self.mapper = Mapper(self.log, self.profile)\n        self.mapper.capture_input = not passthrough\n        self.status = tk.StringVar(value=\"未连接\")\n        self._build_ui()\n        self.root.after(100, self._drain_log)\n        self.root.after(300, self._poll_state)\n        self.root.protocol(\"WM_DELETE_WINDOW\", self.close)\n\n    def _poll_state(self) -> None:\n        \"\"\"Keep the status line honest: unplugging USB must change it.\"\"\"\n        mapper = self.mapper\n        capturing = bool(mapper.hook_thread and mapper.hook_thread.is_alive())\n        if mapper._link_lost and not capturing:\n            self.status.set(\"连接已断开（USB/镜像掉了），请重新连接\")\n        elif capturing:\n            self.status.set(f\"捕获中（已发送 {mapper.sent_events} 个事件）：F12 / Ctrl+Alt+Q 退出\")\n        elif mapper.transport and mapper.transport.ready:\n            self.status.set(\"已连接 + 画面就绪，可以开始捕获\")\n        elif mapper.transport:\n            self.status.set(f\"已连接：{mapper.serial}，等待画面镜像\")\n        else:\n            self.status.set(\"未连接\")\n        self.root.after(300, self._poll_state)\n\n    def _build_ui(self) -> None:\n        frame = ttk.Frame(self.root, padding=16)\n        frame.pack(fill=tk.BOTH, expand=True)\n        ttk.Label(frame, text=\"USB Mapper\", font=(\"Segoe UI\", 18, \"bold\")).pack(anchor=tk.W)\n        ttk.Label(frame, text=\"Android 手机 ← 一根 USB 数据线 ← Windows 键鼠\", foreground=\"#555\").pack(anchor=tk.W, pady=(0, 12))\n        ttk.Label(frame, textvariable=self.status).pack(anchor=tk.W, pady=(0, 10))\n        buttons = ttk.Frame(frame)\n        buttons.pack(fill=tk.X)\n        ttk.Button(buttons, text=\"① 连接 Android\", command=self.connect).pack(side=tk.LEFT, padx=(0, 6))\n        ttk.Button(buttons, text=\"② 启动镜像\", command=self.start_mirror).pack(side=tk.LEFT, padx=(0, 6))\n        ttk.Button(buttons, text=\"③ 开始捕获\", command=self.start_hooks).pack(side=tk.LEFT, padx=(0, 6))\n        ttk.Button(buttons, text=\"停止捕获\", command=self.stop).pack(side=tk.LEFT, padx=(0, 6))\n        ttk.Button(buttons, text=\"打开配置\", command=self.open_profile).pack(side=tk.LEFT)\n\n        diag = ttk.Frame(frame)\n        diag.pack(fill=tk.X, pady=(6, 0))\n        ttk.Button(diag, text=\"紧急停止\", command=self.emergency).pack(side=tk.LEFT, padx=(0, 6))\n        ttk.Button(diag, text=\"测试点击\", command=self.test_tap).pack(side=tk.LEFT, padx=(0, 6))\n        ttk.Button(diag, text=\"测试 HOME\", command=self.test_home).pack(side=tk.LEFT, padx=(0, 6))\n        ttk.Button(diag, text=\"测试 BACK\", command=self.test_back).pack(side=tk.LEFT, padx=(0, 10))\n        ttk.Button(diag, text=\"按键编辑器\", command=self.open_editor).pack(side=tk.LEFT, padx=(0, 10))\n        ttk.Button(diag, text=\"手指模式 F5\", command=self.toggle_finger).pack(side=tk.LEFT, padx=(0, 10))\n        self.pick_var = tk.BooleanVar(value=False)\n        ttk.Checkbutton(\n            diag, text=\"拾取坐标\", variable=self.pick_var, command=self._toggle_pick,\n        ).pack(side=tk.LEFT)\n        ttk.Label(\n            frame,\n            text=\"退出捕获：F12 或 Ctrl+Alt+Q；鼠标按住 Alt 可临时脱出。拔线/关窗口会自动停止捕获。\",\n            foreground=\"#B45309\",\n        ).pack(anchor=tk.W, pady=(8, 0))\n        self.log_text = tk.Text(frame, height=22, state=tk.DISABLED, bg=\"#111827\", fg=\"#E5E7EB\")\n        self.log_text.pack(fill=tk.BOTH, expand=True, pady=(14, 0))\n        self.log(\"当前配置：\" + str(self.profile_path))\n        self.log(\"ADB：\" + (self.mapper.adb or \"未找到\"))\n        self.log(\"scrcpy：\" + (self.mapper.scrcpy or \"未找到\"))\n        self.log(\"server：\" + (str(self.mapper.scrcpy_server) if self.mapper.scrcpy_server else \"未找到\"))\n\n    def log(self, text: str) -> None:\n        self.log_queue.put(text)\n        try:\n            with self.log_path.open(\"a\", encoding=\"utf-8\") as stream:\n                stream.write(time.strftime(\"[%H:%M:%S] \") + text + \"\\n\")\n        except OSError:\n            pass\n\n    def _drain_log(self) -> None:\n        try:\n            while True:\n                line = self.log_queue.get_nowait()\n                self.log_text.configure(state=tk.NORMAL)\n                self.log_text.insert(tk.END, time.strftime(\"[%H:%M:%S] \") + line + \"\\n\")\n                self.log_text.see(tk.END)\n                self.log_text.configure(state=tk.DISABLED)\n        except queue.Empty:\n            pass\n        self.root.after(100, self._drain_log)\n\n    def connect(self) -> None:\n        if self.mapper.connect():\n            self.status.set(f\"已连接：{self.mapper.serial}\")\n\n    def start_mirror(self) -> None:\n        if self.mapper.start_mirror():\n            self.status.set(\"已连接 + 画面镜像\")\n\n    def start_hooks(self) -> None:\n        if self.mapper.start_hooks():\n            self.status.set(\"已连接 + 画面镜像 + 键鼠捕获\")\n\n    def test_tap(self) -> None:\n        self.mapper.send_test_tap()\n    def test_home(self) -> None:\n        self.mapper.send_test_key(3, \"HOME\")\n\n    def test_back(self) -> None:\n        self.mapper.send_test_key(4, \"BACK\")\n\n    def emergency(self) -> None:\n        self.mapper.stop_hooks()\n        self.status.set(\"已紧急停止：键鼠已交还电脑\")\n        self.log(\"已紧急停止捕获，指针已释放\")\n\n    def stop(self) -> None:\n        self.mapper.stop_hooks()\n        self.status.set(\"已暂停键鼠捕获\")\n        self.log(\"已暂停键鼠捕获；触控指针已释放\")\n\n    def toggle_finger(self) -> None:\n        on = self.mapper.toggle_finger_mode()\n        self.status.set(\n            \"手指模式：开（左键=手指按下，按住拖动=滑动）\" if on else \"手指模式：关\"\n        )\n\n    def open_editor(self) -> None:\n        if self.mapper.hook_thread and self.mapper.hook_thread.is_alive():\n            self.mapper.stop_hooks()\n            self.log(\"已暂停捕获，进入按键编辑\")\n        png = self.mapper.screenshot_png()\n        if not png:\n            return\n        from editor import KeyEditor\n\n        def saved(profile: dict[str, Any]) -> None:\n            self.profile = profile\n            self.mapper.set_profile(profile)\n            self.log(f\"键位已保存并重新加载：{self.profile_path}\")\n\n        KeyEditor(self.root, self.profile, self.profile_path, png, on_save=saved)\n\n    def _toggle_pick(self) -> None:\n        self.mapper.pick_mode = self.pick_var.get()\n        self.log(\"拾取坐标已开启：左键只打印坐标\" if self.mapper.pick_mode else \"拾取坐标已关闭\")\n\n    def open_profile(self) -> None:\n        path = filedialog.askopenfilename(\n            filetypes=[(\"JSON profile\", \"*.json\"), (\"All files\", \"*.*\")],\n        )\n        if not path:\n            return\n        try:\n            profile = load_profile(Path(path))\n            self.profile = profile\n            self.profile_path = Path(path)\n            self.mapper.set_profile(profile)\n            self.log(\"已加载配置：\" + path)\n        except (OSError, ValueError, TypeError) as exc:\n            messagebox.showerror(\"配置错误\", str(exc))\n\n    def close(self) -> None:\n        self.mapper.disconnect()\n        self.root.destroy()\n\n\ndef run_diagnose() -> int:\n    \"\"\"Print the environment the GUI would use, so problems can be seen directly.\"\"\"\n    def out(text: str) -> None:\n        print(text, flush=True)\n\n    adb = discover_adb()\n    scrcpy = discover_scrcpy()\n    server = discover_scrcpy_server(scrcpy)\n    out(f\"adb    : {adb or '未找到'}\")\n    out(f\"scrcpy : {scrcpy or '未找到'}\")\n    out(f\"server : {server or '未找到'}\")\n    out(f\"profile: {DEFAULT_PROFILE}\")\n\n    def run(command: list[str]) -> None:\n        try:\n            result = subprocess.run(\n                command, capture_output=True, text=True,\n                encoding=\"utf-8\", errors=\"replace\", timeout=30,\n                env=adb_env(),\n            )\n            out(f\"\\n$ {' '.join(command)}\\n(exit={result.returncode})\")\n            text = (result.stdout or \"\") + (result.stderr or \"\")\n            out(text.strip() or \"(无输出)\")\n        except (OSError, subprocess.SubprocessError) as exc:\n            out(f\"\\n$ {' '.join(command)}\\n执行失败: {exc}\")\n\n    if adb:\n        run([adb, \"version\"])\n        run([adb, \"devices\", \"-l\"])\n    phones = detect_mtp_phones()\n    interfaces = detect_adb_interfaces()\n    out(f\"\\nMTP 便携设备 : {', '.join(phones) if phones else '(无)'}\")\n    out(f\"ADB 接口     : {', '.join(interfaces) if interfaces else '(无)'}\")\n    if phones and not interfaces:\n        out(\"→ 手机物理连接正常，但没有 ADB 接口：USB 调试没开（不是驱动问题）\")\n    return 0 if (adb and scrcpy and server) else 1\n\n\ndef run_hook_test() -> int:\n    \"\"\"Safe hook test: installs the hooks without swallowing input.\n\n    Nothing is intercepted (capture_input=False), so the desktop stays fully\n    usable; the only thing under test is whether Ctrl+Alt+Q releases the hooks.\n    Exits by itself after 30 seconds.\n    \"\"\"\n    mapper = Mapper(lambda text: print(text, flush=True), load_profile(DEFAULT_PROFILE))\n    mapper.capture_input = False\n    mapper.hook_thread = threading.Thread(target=mapper._hook_loop, name=\"hooktest\", daemon=True)\n    mapper.hook_thread.start()\n    for _ in range(50):\n        if mapper.keyboard_hook or mapper.hooks_failed:\n            break\n        time.sleep(0.02)\n    if mapper.hooks_failed:\n        print(\"钩子安装失败，见上面的 WinError\")\n        return 1\n    mapper._start_panic_watchdog()\n    print(\"钩子已装载（不拦截任何按键）\")\n    print(\"请按一次 Ctrl+Alt+Q —— 看到“已释放键鼠”就说明热键有效\")\n    print(\"30 秒后自动结束\")\n    deadline = time.monotonic() + 30\n    while time.monotonic() < deadline:\n        if not mapper.keyboard_hook and not mapper.mouse_hook:\n            print(\"✅ Ctrl+Alt+Q 生效，钩子已卸载，输入未受影响\")\n            return 0\n        time.sleep(0.1)\n    mapper.panic_release(\"测试超时\")\n    print(\"⚠️ 30 秒内没检测到 Ctrl+Alt+Q；热键未生效，请用任务管理器结束本进程\")\n    return 1\n\n\ndef run_key_trace() -> int:\n    \"\"\"Print every key the hook sees, with its mapping verdict. Never captures.\n\n    Press Alt, Alt+Tab, WASD in here and you will see exactly which key reaches\n    the hook, whether it is protected, and whether the profile binds it.\n    \"\"\"\n    mapper = Mapper(lambda text: print(text, flush=True), load_profile(DEFAULT_PROFILE))\n    mapper.capture_input = False\n    mapper.trace_keys = True\n    mapper.hook_thread = threading.Thread(target=mapper._hook_loop, name=\"keytrace\", daemon=True)\n    mapper.hook_thread.start()\n    for _ in range(50):\n        if mapper.keyboard_hook or mapper.hooks_failed:\n            break\n        time.sleep(0.02)\n    if mapper.hooks_failed:\n        print(\"钩子安装失败\")\n        return 1\n    print(\"开始记录按键（不拦截任何键），40 秒后自动结束\")\n    print(\"请依次按：Alt、Alt+Tab、W、空格、F12\")\n    mapper._start_panic_watchdog()\n    deadline = time.monotonic() + 40\n    while time.monotonic() < deadline:\n        if not mapper.keyboard_hook and not mapper.mouse_hook:\n            print(\"钩子已被 F12/Ctrl+Alt+Q 卸载\")\n            return 0\n        time.sleep(0.1)\n    mapper.panic_release(\"trace 结束\")\n    print(\"记录结束\")\n    return 0\n\n\ndef main() -> None:\n    parser = argparse.ArgumentParser(description=\"USB Mapper Windows controller\")\n    parser.add_argument(\"--profile\", type=Path, default=DEFAULT_PROFILE)\n    parser.add_argument(\"--passthrough\", action=\"store_true\", help=\"只发送映射事件，不拦截本机键鼠\")\n    parser.add_argument(\"--diagnose\", action=\"store_true\", help=\"只检查 adb/scrcpy 环境并打印结果\")\n    parser.add_argument(\"--hooktest\", action=\"store_true\", help=\"只测试键鼠钩子与 Ctrl+Alt+Q 退出（不拦截输入）\")\n    parser.add_argument(\"--keys\", action=\"store_true\", help=\"打印钩子收到的每个按键及其映射判定（不拦截）\")\n    args = parser.parse_args()\n    if args.diagnose:\n        raise SystemExit(run_diagnose())\n    if args.hooktest:\n        raise SystemExit(run_hook_test())\n    if args.keys:\n        raise SystemExit(run_key_trace())\n    try:\n        root = tk.Tk()\n        App(root, args.profile, passthrough=args.passthrough)\n        root.mainloop()\n    except Exception:\n        import traceback\n        try:\n            with (APP_DIR / \"controller.log\").open(\"a\", encoding=\"utf-8\") as stream:\n                stream.write(traceback.format_exc())\n        except OSError:\n            pass\n        raise\n\n\nif __name__ == \"__main__\":\n    main()\n\n",
+        "total_lines": 1525
+      },
+      "subject": {
+        "kind": "text",
+        "name": "controller.py",
+        "sha256": "2a6719fbf55388c966949d451726310c31b430535d615e9335ed5af2d5a19ca6"
+      },
+      "summary": "controller.py: lines 1–1525 of 1525 (UTF-8)."
+    },
+    {
+      "authority": "original-files",
+      "confidence": "observed",
+      "coverage": {
+        "examined": 242,
+        "status": "complete",
+        "total": 242
+      },
+      "environment": {
+        "clean_room": false,
+        "engine": "builtin",
+        "engine_version": "0.6.1",
+        "host": "windows-x86_64"
+      },
+      "id": "ev_a1ae2b1b272b77fade27534d6ec259d95349d3e9cfbb6f542dfe8ddead9fd4c0",
+      "limitations": [
+        {
+          "code": "text_as_stored",
+          "message": "The file is read as text as it is stored: nothing is run, rendered or formatted, and text a program builds or downloads while it runs isn't here."
+        }
+      ],
+      "links": [],
+      "locations": [
+        {
+          "kind": "path",
+          "value": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\editor.py"
+        }
+      ],
+      "operation": "core_text_read",
+      "params": {
+        "limit": 260,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\editor.py"
+      },
+      "result": {
+        "cut_lines": [],
+        "encoding": "utf8",
+        "file_size": 10038,
+        "lines": 242,
+        "more": false,
+        "offset": 0,
+        "path": "D:\\zuiyou\\文档\\deepseek-harness\\default-workspace\\pc-controller\\editor.py",
+        "replaced_sequences": 0,
+        "text": "\"\"\"Visual key-position editor: drag buttons on a phone screenshot.\n\nOpened from the controller (\"按键编辑器\"); it grabs one screen capture over\nadb, lets every binding be dragged into place, and writes the normalized\ncoordinates back into the profile JSON.\n\"\"\"\nfrom __future__ import annotations\n\nimport copy\nimport io\nimport json\nimport math\nimport tkinter as tk\nfrom pathlib import Path\nfrom tkinter import messagebox, ttk\nfrom typing import Any\n\nfrom PIL import Image, ImageTk\n\nMARK_RADIUS = 11\nCOLORS = {\n    \"joystick\": \"#22c55e\",\n    \"hold\": \"#ef4444\",\n    \"tap\": \"#3b82f6\",\n}\nKINDS = (\"tap\", \"hold\", \"joystick\")\nKIND_LABELS = {\n    \"tap\": \"单击（tap）\",\n    \"hold\": \"按住（hold）\",\n    \"joystick\": \"摇杆（joystick）\",\n}\n\n\nclass AddKeyDialog(tk.Toplevel):\n    \"\"\"Ask for a key name and a binding kind.\"\"\"\n\n    def __init__(self, master, existing: set[str]):\n        super().__init__(master)\n        self.title(\"添加按键\")\n        self.result: tuple[str, str] | None = None\n        self.existing = existing\n        self.resizable(False, False)\n        self.transient(master)\n        self.grab_set()\n\n        body = ttk.Frame(self, padding=14)\n        body.pack(fill=tk.BOTH, expand=True)\n\n        ttk.Label(body, text=\"按键名（W / F5 / SPACE / MOUSE_4 / SHIFT …）\").grid(\n            row=0, column=0, sticky=tk.W)\n        self.name_var = tk.StringVar()\n        entry = ttk.Entry(body, textvariable=self.name_var, width=24)\n        entry.grid(row=1, column=0, pady=(4, 10), sticky=tk.W)\n        entry.focus_set()\n\n        ttk.Label(body, text=\"类型\").grid(row=2, column=0, sticky=tk.W)\n        self.kind_var = tk.StringVar(value=\"tap\")\n        combo = ttk.Combobox(\n            body, textvariable=self.kind_var, state=\"readonly\", width=22,\n            values=[KIND_LABELS[k] for k in KINDS],\n        )\n        combo.current(0)\n        combo.grid(row=3, column=0, pady=(4, 12), sticky=tk.W)\n\n        ttk.Label(body, text=\"提示：新按键会出现在画面中心，拖到位即可\",\n                  foreground=\"#666\").grid(row=4, column=0, sticky=tk.W, pady=(0, 10))\n\n        buttons = ttk.Frame(body)\n        buttons.grid(row=5, column=0, sticky=tk.E)\n        ttk.Button(buttons, text=\"取消\", command=self.destroy).pack(side=tk.RIGHT)\n        ttk.Button(buttons, text=\"确定\", command=self._ok).pack(side=tk.RIGHT, padx=(0, 6))\n\n        self.bind(\"<Return>\", lambda _e: self._ok())\n        self.bind(\"<Escape>\", lambda _e: self.destroy())\n        self.wait_window(self)\n\n    def _ok(self) -> None:\n        name = self.name_var.get().strip().upper()\n        if not name:\n            messagebox.showwarning(\"添加按键\", \"按键名不能为空\", parent=self)\n            return\n        if name in self.existing:\n            messagebox.showwarning(\"添加按键\", f\"{name} 已经存在了\", parent=self)\n            return\n        label = self.kind_var.get()\n        kind = next((k for k, text in KIND_LABELS.items() if text == label), \"tap\")\n        self.result = (name, kind)\n        self.destroy()\n\n\nclass KeyEditor(tk.Toplevel):\n    def __init__(self, master, profile: dict[str, Any], profile_path: Path,\n                 png_bytes: bytes, on_save=None):\n        super().__init__(master)\n        self.title(f\"按键位置编辑器 - {profile_path.name}\")\n        # Work on a copy: cancelling must not touch the live profile.\n        self.profile = copy.deepcopy(profile)\n        self.profile_path = profile_path\n        self.on_save = on_save\n        self.image = Image.open(io.BytesIO(png_bytes)).convert(\"RGB\")\n        self.img_w, self.img_h = self.image.size\n\n        max_w, max_h = 1280, 720\n        self.scale = min(max_w / self.img_w, max_h / self.img_h, 1.0)\n        disp_w, disp_h = int(self.img_w * self.scale), int(self.img_h * self.scale)\n        self.photo = ImageTk.PhotoImage(self.image.resize((disp_w, disp_h)))\n\n        self.canvas = tk.Canvas(self, width=disp_w, height=disp_h, highlightthickness=0)\n        self.canvas.pack(side=tk.TOP, fill=tk.BOTH, expand=True)\n        self.canvas.create_image(0, 0, image=self.photo, anchor=tk.NW)\n\n        self.marks: dict[str, int] = {}\n        self.labels: dict[str, int] = {}\n        self.drag_key: str | None = None\n\n        for key, binding in self.profile.get(\"bindings\", {}).items():\n            self._draw_mark(key, binding)\n\n        self.canvas.bind(\"<Button-1>\", self._on_press)\n        self.canvas.bind(\"<B1-Motion>\", self._on_drag)\n        self.canvas.bind(\"<ButtonRelease-1>\", self._on_release)\n        self.canvas.bind(\"<Button-3>\", self._on_right_click)\n\n        bar = ttk.Frame(self, padding=8)\n        bar.pack(side=tk.BOTTOM, fill=tk.X)\n        ttk.Label(\n            bar,\n            text=f\"{self.img_w}x{self.img_h} · 拖圆点对准按钮 · 右键删除 · 绿=摇杆 红=按住 蓝=单击\",\n        ).pack(side=tk.LEFT)\n        ttk.Button(bar, text=\"保存到配置\", command=self.save).pack(side=tk.RIGHT, padx=(6, 0))\n        ttk.Button(bar, text=\"取消\", command=self.destroy).pack(side=tk.RIGHT)\n        ttk.Button(bar, text=\"＋ 添加按键\", command=self.add_key).pack(side=tk.LEFT, padx=(12, 0))\n\n    # ---------------------------------------------------------------- drawing\n    def _to_canvas(self, nx: float, ny: float) -> tuple[float, float]:\n        return nx * self.img_w * self.scale, ny * self.img_h * self.scale\n\n    def _to_norm(self, cx: float, cy: float) -> tuple[float, float]:\n        nx = cx / (self.img_w * self.scale)\n        ny = cy / (self.img_h * self.scale)\n        return max(0.0, min(1.0, nx)), max(0.0, min(1.0, ny))\n\n    def _draw_mark(self, key: str, binding: dict[str, Any]) -> None:\n        cx, cy = self._to_canvas(float(binding[\"x\"]), float(binding[\"y\"]))\n        color = COLORS.get(binding.get(\"kind\", \"tap\"), \"#3b82f6\")\n        r = MARK_RADIUS\n        self.marks[key] = self.canvas.create_oval(\n            cx - r, cy - r, cx + r, cy + r,\n            outline=color, width=3, fill=\"\",\n        )\n        self.labels[key] = self.canvas.create_text(\n            cx, cy - r - 9, text=key, fill=color, font=(\"Segoe UI\", 10, \"bold\"),\n        )\n\n    def _hit(self, cx: float, cy: float\n             ) -> tuple[str | None, str | None]:\n        best_key, best_who, best_dist = None, None, 1e9\n        for key, binding in self.profile[\"bindings\"].items():\n            mx, my = self._to_canvas(float(binding[\"x\"]), float(binding[\"y\"]))\n            dist = ((cx - mx) ** 2 + (cy - my) ** 2) ** 0.5\n            if dist < 22 and dist < best_dist:\n                best_key, best_who, best_dist = key, \"mark\", dist\n            lx, ly = mx, my - MARK_RADIUS - 9\n            dist = ((cx - lx) ** 2 + (cy - ly) ** 2) ** 0.5\n            if dist < 22 and dist < best_dist:\n                best_key, best_who, best_dist = key, \"label\", dist\n        return best_key, best_who\n\n    # ---------------------------------------------------------------- events\n    def _on_press(self, event) -> None:\n        key, _ = self._hit(event.x, event.y)\n        self.drag_key = key\n\n    def _on_drag(self, event) -> None:\n        if not self.drag_key:\n            return\n        binding = self.profile[\"bindings\"][self.drag_key]\n        old_x, old_y = float(binding[\"x\"]), float(binding[\"y\"])\n        nx, ny = self._to_norm(event.x, event.y)\n        binding[\"x\"], binding[\"y\"] = round(nx, 4), round(ny, 4)\n        if binding.get(\"kind\") == \"joystick\":\n            # Move the push target with the stick centre, keeping the direction.\n            binding[\"to_x\"] = round(\n                max(0.0, min(1.0, float(binding[\"to_x\"]) + (binding[\"x\"] - old_x))), 4)\n            binding[\"to_y\"] = round(\n                max(0.0, min(1.0, float(binding[\"to_y\"]) + (binding[\"y\"] - old_y))), 4)\n        cx, cy = self._to_canvas(binding[\"x\"], binding[\"y\"])\n        r = MARK_RADIUS\n        self.canvas.coords(self.marks[self.drag_key], cx - r, cy - r, cx + r, cy + r)\n        self.canvas.coords(self.labels[self.drag_key], cx, cy - r - 9)\n\n    def _on_release(self, event) -> None:\n        self.drag_key = None\n\n    def _on_right_click(self, event) -> None:\n        key, _ = self._hit(event.x, event.y)\n        if not key:\n            return\n        if not messagebox.askyesno(\"删除按键\", f\"删除 {key} ？\", parent=self):\n            return\n        self.profile[\"bindings\"].pop(key, None)\n        for item in (self.marks.pop(key, None), self.labels.pop(key, None)):\n            if item:\n                self.canvas.delete(item)\n\n    def add_key(self) -> None:\n        dialog = AddKeyDialog(self, set(self.profile[\"bindings\"]))\n        if not dialog.result:\n            return\n        name, kind = dialog.result\n        binding: dict[str, Any] = {\"kind\": kind, \"x\": 0.5, \"y\": 0.5}\n        if kind == \"joystick\":\n            binding.update(to_x=0.5, to_y=0.4)\n        self.profile[\"bindings\"][name] = binding\n        self._draw_mark(name, binding)\n\n    # ---------------------------------------------------------------- saving\n    def save(self) -> None:\n        if not self.profile.get(\"bindings\"):\n            messagebox.showwarning(\"保存\", \"至少要有一个按键\", parent=self)\n            return\n        try:\n            from mapping import ProfileError, validate_profile\n\n            for binding in self.profile[\"bindings\"].values():\n                for field in (\"x\", \"y\", \"to_x\", \"to_y\"):\n                    if field in binding:\n                        binding[field] = round(float(binding[field]), 4)\n            validate_profile(self.profile)\n        except (ProfileError, ValueError, TypeError) as exc:\n            messagebox.showerror(\"配置不合法\", str(exc), parent=self)\n            return\n        try:\n            with self.profile_path.open(\"w\", encoding=\"utf-8\") as stream:\n                json.dump(self.profile, stream, ensure_ascii=False, indent=2)\n                stream.write(\"\\n\")\n        except OSError as exc:\n            messagebox.showerror(\"保存失败\", str(exc), parent=self)\n            return\n        if self.on_save:\n            self.on_save(self.profile)\n        self.destroy()\n",
+        "total_lines": 242
+      },
+      "subject": {
+        "kind": "text",
+        "name": "editor.py",
+        "sha256": "f6d48b4256b577ac1ea456b3884a1d387ad7ded5a5e9e5ab62c78db5c4c5fe9f"
+      },
+      "summary": "editor.py: lines 1–242 of 242 (UTF-8)."
+    }
+  ],
+  "unknowns": [
+    {
+      "domain": "runtime-validation",
+      "evidence_against": [],
+      "evidence_for": [
+        "ev_7922d837286fcecc1c7091fd2550e9ec746774e78df3c43e86b9c5f3d3ea62ce"
+      ],
+      "id": "unk_ee71e247e9174265",
+      "probes": [
+        "真机显示触点并同时保持WASD/视角/开火，循环按钮操作后核验触点回收",
+        "失焦、Alt、F5、F12、拔线、重连压力矩阵",
+        "采集分阶段队列延迟与输入到画面响应时间，横竖屏和混合DPI检查"
+      ],
+      "question": "本次未连接设备或安装输入钩子，真实Android触控结果、游戏兼容性、混合DPI坐标与端到端延迟仍待专门运行验证。",
+      "revision": 1,
+      "severity": "high",
+      "status": "open"
+    }
+  ],
+  "version": 1
+}

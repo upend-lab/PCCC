@@ -1,0 +1,1672 @@
+--- before/controller.py
++++ after/controller.py
+@@ -345,6 +345,10 @@
+         self._physical_keys: set[int] = set()
+         self._captured_keys: set[int] = set()
+         self._captured_mouse: set[str] = set()
++        # Desktop UP ownership survives touch release on focus/mode changes.
++        self._swallowed_mouse: set[str] = set()
++        self._input_initializing = False
++        self._key_events_during_init: set[int] = set()
+         self._wheel_remainder = 0
+         self._modifiers: set[int] = set()
+         self._suspended = True
+@@ -845,7 +849,8 @@
+             self.last_mouse = None
+ 
+     def _sync_input_gate(self) -> bool:
+-        allowed = (not self.stop_event.is_set() and not self._link_lost and not self._geometry_pending
++        allowed = (not self.stop_event.is_set() and not self._input_initializing
++                   and not self._link_lost and not self._geometry_pending
+                    and not self._mod_ctrl and not self._mod_alt
+                    and self._mirror_is_foreground())
+         if not allowed:
+@@ -873,7 +878,9 @@
+         mismatch = native is not None and (native.captured != capture or
+                                           (not capture and native.clip_rect is not None))
+         now = time.monotonic()
+-        if self.hook_thread_id and (changed or (mismatch and now - self._mouse_capture_update_at >= .25)):
++        refresh = capture and now - self._mouse_capture_update_at >= .25
++        if self.hook_thread_id and (changed or refresh or
++                                   (mismatch and now - self._mouse_capture_update_at >= .25)):
+             if USER32.PostThreadMessageW(self.hook_thread_id, WM_CAPTURE_UPDATE, 0, 0):
+                 self._mouse_capture_update_at = now
+ 
+@@ -884,12 +891,11 @@
+         # Recheck focus/state when the posted message is handled, not when queued.
+         with self._input_lock:
+             if self._sync_input_gate() and self._mouse_capture_requested:
+-                if not native.captured:
+-                    if native.capture(self._mirror_hwnd, self._mirror_client_geometry()):
+-                        self._mouse_capture_error_reported = False
+-                    elif not self._mouse_capture_error_reported:
+-                        self._mouse_capture_error_reported = True
+-                        self.log("指针捕获暂未就绪，正在重试；可按 Alt 或 F12 退出")
++                if native.capture(self._mirror_hwnd, self._mirror_client_geometry()):
++                    self._mouse_capture_error_reported = False
++                elif not self._mouse_capture_error_reported:
++                    self._mouse_capture_error_reported = True
++                    self.log("指针捕获暂未就绪，正在重试；可按 Alt 或 F12 退出")
+             else:
+                 native.release()
+ 
+@@ -922,10 +928,14 @@
+         if self._shutdown.is_set():
+             return False
+         self.stop_event = threading.Event()
+-        self._physical_keys.clear()
+-        self._modifiers.clear()
+-        self._suspended = True
+-        self._mod_ctrl = self._mod_alt = self._mod_shift = False
++        with self._input_lock:
++            self._physical_keys.clear()
++            self._modifiers.clear()
++            self._swallowed_mouse.clear()
++            self._key_events_during_init.clear()
++            self._input_initializing = True
++            self._suspended = True
++            self._mod_ctrl = self._mod_alt = self._mod_shift = False
+         self.last_mouse = None
+         self._transport_error_reported = False
+         self.hooks_failed = False
+@@ -941,6 +951,7 @@
+         if self.hooks_failed or not self.keyboard_hook or not self.mouse_hook:
+             self.stop_hooks()
+             return False
++        self._initialize_modifier_state()
+         bindings = self.profile.get("bindings", {})
+         listing = ", ".join(sorted(bindings))
+         self.log(f"当前配置绑定 {len(bindings)} 个键：{listing}")
+@@ -977,6 +988,9 @@
+         with self._input_lock:
+             self._modifiers.clear()
+             self._physical_keys.clear()
++            self._swallowed_mouse.clear()
++            self._input_initializing = False
++            self._key_events_during_init.clear()
+             self._mod_ctrl = self._mod_alt = self._mod_shift = False
+             self._suspended = True
+             self.mode = "DISCONNECTED" if self._link_lost else "IDLE"
+@@ -1130,6 +1144,32 @@
+             USER32.PostThreadMessageW(self.hook_thread_id, WM_QUIT, 0, 0)
+         self.log(f"⛔ 已释放键鼠（{reason}），电脑输入恢复正常")
+ 
++    def _initialize_modifier_state(self) -> None:
++        """Seed held modifiers without replaying DOWN or losing startup events."""
++        with self._input_lock:
++            try:
++                held = {vk for vk in (0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5)
++                        if USER32.GetAsyncKeyState(vk) & 0x8000}
++                for vk in (0xA0, 0xA1, 0xA2, 0xA3, 0xA4, 0xA5):
++                    # An event delivered since hook installation owns its state.
++                    if vk in self._key_events_during_init:
++                        continue
++                    if vk in held:
++                        self._modifiers.add(vk)
++                        self._physical_keys.add(vk)
++                    else:
++                        self._modifiers.discard(vk)
++                        self._physical_keys.discard(vk)
++                self._update_modifier_flags()
++            finally:
++                self._input_initializing = False
++                self._key_events_during_init.clear()
++
++    def _update_modifier_flags(self) -> None:
++        self._mod_ctrl = bool(self._modifiers & {0x11, 0xA2, 0xA3})
++        self._mod_alt = bool(self._modifiers & {0x12, 0xA4, 0xA5})
++        self._mod_shift = bool(self._modifiers & {0x10, 0xA0, 0xA1})
++
+     def _key_down(self, *virtual_keys: int) -> bool:
+         """Check a key plus its left/right variants.
+ 
+@@ -1199,6 +1239,8 @@
+         if not (down or up):
+             return self._call_next(self.keyboard_hook, n_code, w_param, l_param)
+         self._last_key_at = time.monotonic()
++        if self._input_initializing:
++            self._key_events_during_init.add(vk)
+         first_down = down and vk not in self._physical_keys
+         if down:
+             self._physical_keys.add(vk)
+@@ -1209,9 +1251,7 @@
+                 self._modifiers.add(vk)
+             else:
+                 self._modifiers.discard(vk)
+-            self._mod_ctrl = bool(self._modifiers & {0x11, 0xA2, 0xA3})
+-            self._mod_alt = bool(self._modifiers & {0x12, 0xA4, 0xA5})
+-            self._mod_shift = bool(self._modifiers & {0x10, 0xA0, 0xA1})
++            self._update_modifier_flags()
+         if down and (vk == PANIC_VK_ALT or (vk == PANIC_VK and self._mod_ctrl and self._mod_alt)):
+             self.panic_release("F12" if vk == PANIC_VK_ALT else "Ctrl+Alt+Q")
+             return 0
+@@ -1448,10 +1488,22 @@
+                 return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+             mouse_name = mouse_button_name(w_param, int(data.mouseData))
+             was_captured = bool(mouse_name and mouse_name in self._captured_mouse)
+-            if mouse_name and not is_mouse_down(w_param) and was_captured:
+-                self._map_key(mouse_name, False)
+-                self._captured_mouse.discard(mouse_name)
+-            if not self._sync_input_gate():
++            button_up = bool(mouse_name and not is_mouse_down(w_param))
++            swallowed_up = button_up and mouse_name in self._swallowed_mouse
++            if button_up:
++                self._swallowed_mouse.discard(mouse_name)
++                if was_captured:
++                    self._map_key(mouse_name, False)
++                    self._captured_mouse.discard(mouse_name)
++            allowed = self._sync_input_gate()
++            if button_up:
++                if swallowed_up and mouse_name == "MOUSE_LEFT":
++                    if self._finger_down:
++                        self._finger_down = False
++                        self._queue_touch("up", 99, *self._finger_pos)
++                    self._pointer_down_hit = False
++                return 1 if swallowed_up else self._call_next(self.mouse_hook, n_code, w_param, l_param)
++            if not allowed:
+                 return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+             if w_param == WM_MOUSEMOVE:
+                 self._handle_mouse_move(point, gated=True)
+@@ -1462,50 +1514,42 @@
+                     return 1
+                 return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+ 
+-            if self.finger_mode and w_param in (WM_LBUTTONDOWN, WM_LBUTTONUP):
+-                if w_param == WM_LBUTTONDOWN:
+-                    normalized = self.pointer_to_normalized(*point)
+-                    if normalized:
+-                        self._finger_down = True
+-                        self._finger_pos = normalized
+-                        self._queue_touch("down", 99, *normalized)
+-                        return 1
+-                    return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+-                if self._finger_down:
+-                    self._finger_down = False
+-                    self._queue_touch("up", 99, *self._finger_pos)
++            if self.finger_mode and w_param == WM_LBUTTONDOWN:
++                normalized = self.pointer_to_normalized(*point)
++                if normalized:
++                    self._finger_down = True
++                    self._finger_pos = normalized
++                    self._queue_touch("down", 99, *normalized)
++                    self._swallowed_mouse.add("MOUSE_LEFT")
+                     return 1
+                 return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+ 
+             if self.finger_mode and w_param in (WM_RBUTTONDOWN, WM_MBUTTONDOWN):
+                 self.send_test_key(4 if w_param == WM_RBUTTONDOWN else 3,
+                                    "BACK" if w_param == WM_RBUTTONDOWN else "HOME")
++                self._swallowed_mouse.add(mouse_name)
+                 return 1
+ 
+-            if self.pointer_click and w_param in (WM_LBUTTONDOWN, WM_LBUTTONUP):
+-                if w_param == WM_LBUTTONDOWN:
+-                    normalized = self.pointer_to_normalized(*point)
+-                    if normalized:
+-                        if self.pick_mode:
+-                            self.log(
+-                                f"拾取坐标 x={normalized[0]:.3f} y={normalized[1]:.3f}"
+-                                f"  （\"x\": {normalized[0]:.3f}, \"y\": {normalized[1]:.3f}）"
+-                            )
+-                            self._pointer_down_hit = True
+-                            return 1
++            if self.pointer_click and w_param == WM_LBUTTONDOWN:
++                normalized = self.pointer_to_normalized(*point)
++                if normalized:
++                    if self.pick_mode:
++                        self.log(
++                            f"拾取坐标 x={normalized[0]:.3f} y={normalized[1]:.3f}"
++                            f"  （\"x\": {normalized[0]:.3f}, \"y\": {normalized[1]:.3f}）"
++                        )
++                    else:
+                         self.send_pointer_click(*normalized)
+-                        self._pointer_down_hit = True
+-                        return 1
+-                    self._pointer_down_hit = False
+-                    return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+-                if self._pointer_down_hit:
+-                    self._pointer_down_hit = False
++                    self._pointer_down_hit = True
++                    self._swallowed_mouse.add("MOUSE_LEFT")
+                     return 1
++                self._pointer_down_hit = False
+                 return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+ 
+             if self.pointer_click and w_param in (WM_RBUTTONDOWN, WM_MBUTTONDOWN):
+                 self.send_test_key(4 if w_param == WM_RBUTTONDOWN else 3,
+                                    "BACK" if w_param == WM_RBUTTONDOWN else "HOME")
++                self._swallowed_mouse.add(mouse_name)
+                 return 1
+ 
+             mouse_name = mouse_button_name(w_param, int(data.mouseData))
+@@ -1515,6 +1559,7 @@
+                         return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+                     self._captured_mouse.add(mouse_name)
+                 if self.capture_input:
++                    self._swallowed_mouse.add(mouse_name)
+                     return 1
+         return self._call_next(self.mouse_hook, n_code, w_param, l_param)
+ 
+@@ -1549,9 +1594,12 @@
+             if not user_profile.exists():
+                 shutil.copy2(profile_path, user_profile)
+             profile_path = user_profile
+-        self.profile_path = profile_path
+-        self.profile = load_profile(profile_path)
++        self.profile_path = profile_path.resolve()
++        self.profile = load_profile(self.profile_path)
++        self._profile_generation = 0
++        self._profile_session = 0
+         self.mapper = Mapper(self.log, self.profile)
++        self.profile = self.mapper.profile
+         self.mapper.capture_input = not passthrough
+         self.settings_path = DATA_DIR / "settings.json"
+         self._settings_lock = threading.RLock()
+@@ -1861,14 +1909,46 @@
+             "手指模式：开（左键=手指按下，按住拖动=滑动）" if on else "手指模式：关"
+         )
+ 
++    def _new_profile_session(self) -> tuple[Path, int, int]:
++        """Bind a window to one activation and supersede older edit windows."""
++        self._profile_session += 1
++        return self.profile_path.resolve(), self._profile_generation, self._profile_session
++
++    def _profile_session_current(self, session: tuple[Path, int, int]) -> bool:
++        return session == (self.profile_path.resolve(), self._profile_generation, self._profile_session)
++
++    def _activate_profile(self, profile, path: Path) -> None:
++        self.mapper.set_profile(profile)
++        self.profile = self.mapper.profile
++        self.profile_path = path.resolve()
++        # Reloading the same path must also invalidate old window snapshots.
++        self._profile_generation += 1
++        self._profile_session += 1
++
++    def _apply_profile_session(self, session, profile, message: str) -> None:
++        if self._closing:
++            return
++        if not self._profile_session_current(session):
++            self.log(f"旧编辑会话已保存，当前方案保持不变：{session[0]}")
++            return
++        if self._busy:
++            # A profile load may be in flight. Recheck identity after its result
++            # has been committed, rather than changing the worker's runtime.
++            self.root.after(50, lambda: self._apply_profile_session(session, profile, message))
++            return
++        self._activate_profile(profile, session[0])
++        self.log(message)
++
+     def mouse_sensitivity(self) -> None:
+         if self._busy or self._closing:
+             return
++        session = self._new_profile_session()
++        source = profile_to_dict(self.profile)
+         dialog = tk.Toplevel(self.root)
+         dialog.title("鼠标灵敏度")
+         dialog.transient(self.root)
+         dialog.grab_set()
+-        mouse = self.mapper.profile["mouse"]
++        mouse = source["mouse"]
+         values = []
+         for row, (key, label) in enumerate((("sensitivity_x", "水平"), ("sensitivity_y", "垂直"))):
+             ttk.Label(dialog, text=label).grid(row=row, column=0, padx=12, pady=8)
+@@ -1882,9 +1962,13 @@
+         def commit():
+             if self._busy or self._closing:
+                 return
++            if not self._profile_session_current(session):
++                self.log("方案或编辑会话已变化，请重新打开灵敏度设置")
++                dialog.destroy()
++                return
+             try:
+                 sx, sy = (float(value.get()) for value in values)
+-                candidate = profile_to_dict(self.mapper.profile)
++                candidate = profile_to_dict(source)
+                 candidate["mouse"].update(sensitivity=sx, sensitivity_x=sx, sensitivity_y=sy)
+                 compile_profile(candidate)
+             except (ValueError, TypeError) as exc:
+@@ -1893,30 +1977,35 @@
+             from profile_store import save_profile
+             def operation():
+                 self.mapper.stop_hooks()
+-                saved = save_profile(self.profile_path, candidate)
+-                self.mapper.set_profile(saved)
+-                return saved
++                return save_profile(session[0], candidate)
+             def completed(saved):
+-                self.profile = saved
+-                self.log(f"鼠标灵敏度已保存：水平 {sx:.6f} / 垂直 {sy:.6f}，请重新开始捕获")
++                self._apply_profile_session(
++                    session, saved,
++                    f"鼠标灵敏度已保存：水平 {sx:.6f} / 垂直 {sy:.6f}，请重新开始捕获",
++                )
+             dialog.destroy()
+             self._run_io(operation, completed)
+         ttk.Button(dialog, text="保存并应用", command=commit).grid(row=3, column=1, padx=12, pady=12)
+ 
+     def open_editor(self) -> None:
++        if self._busy or self._closing:
++            return
++        session = self._new_profile_session()
++        source = profile_to_dict(self.profile)
+         def capture():
+             self.mapper.stop_hooks()
+             self.mapper.mode = "EDITING"
+             return self.mapper.screenshot_png()
+         def completed(png):
+-            if not png:
++            if not png or not self._profile_session_current(session):
+                 return
+             from editor import KeyEditor
+             def saved(profile):
+-                self.mapper.set_profile(profile)
+-                self.profile = self.mapper.profile
+-                self.log(f"键位已保存并重新加载：{self.profile_path}")
+-            KeyEditor(self.root, self.profile, self.profile_path, png, on_save=saved)
++                self._apply_profile_session(
++                    session, profile,
++                    f"键位已保存并重新加载：{session[0]}",
++                )
++            KeyEditor(self.root, source, session[0], png, on_save=saved)
+         self._run_io(capture, completed)
+ 
+     def _toggle_pick(self) -> None:
+@@ -1924,21 +2013,21 @@
+         self.log("拾取坐标已开启：左键只打印坐标" if self.mapper.pick_mode else "拾取坐标已关闭")
+ 
+     def open_profile(self) -> None:
+-        if self._busy:
++        if self._busy or self._closing:
+             return
+         path = filedialog.askopenfilename(
+             filetypes=[("JSON profile", "*.json"), ("All files", "*.*")],
+         )
+         if not path:
+             return
++        target = Path(path).resolve()
+         def operation():
+-            profile = load_profile(Path(path))
+-            self.mapper.set_profile(profile)
++            profile = load_profile(target)
++            self.mapper.stop_hooks()
+             return profile
+         def completed(profile):
+-            self.profile = profile
+-            self.profile_path = Path(path)
+-            self.log("已加载配置：" + path)
++            self._activate_profile(profile, target)
++            self.log("已加载配置：" + str(target))
+         self._run_io(operation, completed)
+ 
+     def close(self) -> None:
+--- before/editor.py
++++ after/editor.py
+@@ -17,6 +17,39 @@
+ COLORS = {"joystick": "#22c55e", "hold": "#ef4444", "tap": "#3b82f6"}
+ KINDS = ("tap", "hold", "joystick")
+ KIND_LABELS = {"tap": "单击（tap）", "hold": "按住（hold）", "joystick": "摇杆方向（joystick）"}
++DIRECTION_VECTORS = {"up": (0, -1), "left": (-1, 0), "down": (0, 1), "right": (1, 0)}
++DIRECTION_LABELS = {"up": "上（up）", "left": "左（left）", "down": "下（down）", "right": "右（right）"}
++KEEP_DIRECTION = "保留当前端点"
++
++
++def _set_joystick_direction(profile, binding, direction):
++    if direction not in DIRECTION_VECTORS:
++        raise ProfileError("请明确选择摇杆方向：上、左、下或右")
++    keys = joystick_keys(profile)
++    rx = max((abs(profile["bindings"][key]["to_x"] - binding["x"]) for key in keys), default=0) or .1
++    ry = max((abs(profile["bindings"][key]["to_y"] - binding["y"]) for key in keys), default=0) or .1
++    vx, vy = DIRECTION_VECTORS[direction]
++    binding.update(to_x=binding["x"] + vx * rx, to_y=binding["y"] + vy * ry)
++
++
++def with_joystick_direction(profile, key, direction=None, *, name=None):
++    """Edit an explicit direction/rebind its key; None retains even oblique geometry."""
++    candidate = profile_to_dict(compile_profile(profile))
++    key = normalize_key(key)
++    if key not in candidate["bindings"] or candidate["bindings"][key]["kind"] != "joystick":
++        raise ProfileError("请选择已有的摇杆方向")
++    name = normalize_key(name) if name is not None else key
++    if name != key and name in candidate["bindings"]:
++        raise ProfileError(f"{name} 已存在，请选择其他按键")
++    binding = candidate["bindings"][key]
++    if direction is not None:
++        _set_joystick_direction(candidate, binding, direction)
++    if name != key:
++        candidate["bindings"][name] = candidate["bindings"].pop(key)
++        sprint = candidate["joystick_options"].get("auto_sprint")
++        if sprint and sprint["key"] == key:
++            sprint["key"] = name
++    return profile_to_dict(compile_profile(candidate))
+ 
+ 
+ def joystick_keys(profile):
+@@ -146,19 +179,21 @@
+     return profile_to_dict(compile_profile(candidate))
+ 
+ 
+-def with_new_binding(profile, name, kind):
+-    """Build a validated copy so a failed capture never changes the editor."""
++def with_new_binding(profile, name, kind, direction=None):
++    """Build a validated copy; joystick direction is explicit, never inferred from a key."""
+     name = normalize_key(name)
+-    if name in profile["bindings"]:
+-        raise ProfileError(f"{name} 已存在，请直接拖动已有按键")
+     candidate = profile_to_dict(profile)
++    if candidate.get("joystick") is not None:
++        candidate = profile_to_dict(compile_profile(candidate))
++    if name in candidate["bindings"]:
++        raise ProfileError(f"{name} 已存在，请直接编辑已有按键")
+     binding = {"kind": kind, "x": .5, "y": .5}
+     if kind == "joystick":
+         keys = joystick_keys(candidate)
+         if keys:
+             center = candidate["bindings"][keys[0]]
+             binding.update(x=center["x"], y=center["y"])
+-        binding.update(to_x=binding["x"], to_y=max(0., binding["y"] - .1))
++        _set_joystick_direction(candidate, binding, direction)
+     candidate["bindings"][name] = binding
+     compile_profile(candidate)
+     return candidate
+@@ -185,6 +220,13 @@
+                                          values=list(KIND_LABELS.values()), width=25)
+         self.kind_selector.pack(pady=8)
+         self.kind_selector.bind("<<ComboboxSelected>>", lambda _e: self.focus_set())
++        ttk.Label(body, text="摇杆方向：先明确选择方向，再按要绑定的键").pack()
++        self.direction_var = tk.StringVar()
++        self.direction_selector = ttk.Combobox(body, textvariable=self.direction_var, state="readonly",
++                                              values=list(DIRECTION_LABELS.values()), width=25)
++        self.direction_selector.pack(pady=(0, 8))
++        self.direction_selector.bind("<<ComboboxSelected>>", lambda _e: self.focus_set())
++        self.direction = None
+         mouse_bar = ttk.Frame(body)
+         mouse_bar.pack()
+         for name, label in (("MOUSE_LEFT", "鼠标左"), ("MOUSE_RIGHT", "鼠标右"), ("MOUSE_MIDDLE", "鼠标中"), ("MOUSE_4", "侧键4"), ("MOUSE_5", "侧键5")):
+@@ -211,7 +253,7 @@
+ 
+     def _capture(self, event):
+         # Let the type selector keep its normal keyboard navigation.
+-        if event.widget == self.kind_selector:
++        if event.widget in (self.kind_selector, self.direction_selector):
+             return
+         self._choose(event.keysym)
+         return "break"
+@@ -232,8 +274,15 @@
+             if name in self.existing:
+                 raise ProfileError(f"{name} 已存在，请直接拖动已有按键")
+             kind = next(key for key, value in KIND_LABELS.items() if value == self.kind_var.get())
++            self.direction = next((key for key, value in DIRECTION_LABELS.items()
++                                   if value == self.direction_var.get()), None)
++            if kind == "joystick" and self.direction is None:
++                raise ProfileError("请先明确选择摇杆方向，再按要绑定的键")
+             if self.validate:
+-                self.validate(name, kind)
++                if kind == "joystick":
++                    self.validate(name, kind, self.direction)
++                else:
++                    self.validate(name, kind)
+         except ProfileError as exc:
+             self.error_var.set(str(exc))
+             self.focus_set()
+@@ -280,8 +329,9 @@
+         for label, command in (
+             ("移动 WASD 摇杆", lambda: self.begin_placement("joystick")),
+             ("摇杆位置 / 大小", self.joystick_properties),
++            ("摇杆方向 / 绑定", self.joystick_direction_properties),
+             ("摇杆手感", self.joystick_behavior),
+-            ("雷电式摇杆", self.apply_peace_joystick),
++            ("奔跑摇杆（本地预设）", self.apply_peace_joystick),
+             ("设置视角起点", lambda: self.begin_placement("origin")),
+             ("框选视角范围", lambda: self.begin_placement("bounds")),
+             ("视角位置 / 范围", self.mouse_position_properties),
+@@ -514,19 +564,19 @@
+ 
+     def add_key(self):
+         dialog = AddKeyDialog(self, set(self.profile["bindings"]),
+-                              validate=lambda name, kind: with_new_binding(self.profile, name, kind))
++                              validate=lambda name, kind, direction=None: with_new_binding(self.profile, name, kind, direction))
+         if not dialog.result:
+             return
+         name, kind = dialog.result
+         before = profile_to_dict(self.profile)
+-        self.profile = with_new_binding(self.profile, name, kind)
++        self.profile = with_new_binding(self.profile, name, kind, dialog.direction)
+         self.selected_key = joystick_keys(self.profile)[0] if kind == "joystick" else name
+         self.history.record(before, self.profile)
+         self._redraw()
+         self.status_var.set(f"{name} 已创建 · 拖动高亮按键到目标位置，再点保存")
+         self.canvas.focus_set()
+ 
+-    def _form(self, title, values, apply):
++    def _form(self, title, values, apply, choices=None):
+         dialog = tk.Toplevel(self)
+         dialog.title(title)
+         dialog.transient(self)
+@@ -553,7 +603,11 @@
+             ttk.Label(dialog, text=label).grid(row=row, column=column, padx=8, pady=4, sticky=tk.W)
+             variable = tk.StringVar(value=str(value))
+             variables[name] = variable
+-            ttk.Entry(dialog, textvariable=variable, width=30).grid(row=row, column=column+1, padx=8)
++            if choices and name in choices:
++                ttk.Combobox(dialog, textvariable=variable, values=choices[name], state="readonly",
++                             width=28).grid(row=row, column=column+1, padx=8)
++            else:
++                ttk.Entry(dialog, textvariable=variable, width=30).grid(row=row, column=column+1, padx=8)
+         def commit():
+             before = profile_to_dict(self.profile)
+             try:
+@@ -587,6 +641,30 @@
+             self.status_var.set("摇杆位置和大小已更新 · 点击保存后生效")
+         self._form(f"摇杆位置 / 大小（画面 {self.img_w}×{self.img_h}，左上角为原点）", values, apply)
+ 
++    def joystick_direction_properties(self):
++        self.cancel_placement()
++        keys = joystick_keys(self.profile)
++        if not keys:
++            self.status_var.set("请先用 ＋按键 选择摇杆类型和方向，再按要绑定的键")
++            return
++        key = self.selected_key if self.selected_key in keys else keys[0]
++        values = {"已有方向按键": key, "重绑为（留空保留按键）": "", "方向": KEEP_DIRECTION}
++        def apply(data):
++            choice = data["方向"]
++            if choice == KEEP_DIRECTION:
++                direction = None
++            else:
++                direction = next((name for name, label in DIRECTION_LABELS.items() if label == choice), None)
++                if direction is None:
++                    raise ProfileError("请选择上、左、下、右或保留当前端点")
++            old_key = normalize_key(data["已有方向按键"])
++            name = data["重绑为（留空保留按键）"] or old_key
++            self.profile = with_joystick_direction(self.profile, old_key, direction, name=name)
++            self.selected_key = joystick_keys(self.profile)[0]
++            self.status_var.set("摇杆方向 / 绑定已更新 · 点击保存后生效")
++        self._form("摇杆方向 / 绑定（选择已有按键后编辑；方向与键名无关）", values, apply,
++                   choices={"已有方向按键": keys, "方向": [KEEP_DIRECTION, *DIRECTION_LABELS.values()]})
++
+     def apply_peace_joystick(self):
+         self.cancel_placement()
+         before = profile_to_dict(self.profile)
+@@ -599,7 +677,7 @@
+         self.history.record(before, candidate)
+         self._redraw()
+         key = candidate["joystick_options"]["walk_modifier"]["key"]
+-        self.status_var.set(f"雷电式摇杆：W 长按 0.45 秒奔跑 · {key} 按住慢走 · 反向后按优先 · 点击保存生效")
++        self.status_var.set(f"奔跑摇杆（本地预设）：W 长按 0.45 秒奔跑 · {key} 按住慢走 · 反向后按优先 · 点击保存生效")
+ 
+     def joystick_behavior(self):
+         keys = joystick_keys(self.profile)
+--- before/native_mouse.py
++++ after/native_mouse.py
+@@ -141,6 +141,18 @@
+ 
+     def capture(self, hwnd, geometry):
+         if self.captured:
++            if not geometry:
++                return False
++            x, y, width, height = geometry
++            updated_clip = w.RECT(x, y, x + width, y + height)
++            if rect_tuple(updated_clip) == rect_tuple(self.clip_rect):
++                return True
++            # Commit only after success: a failed refresh leaves the last owned
++            # clip and the original restoration state intact for retry/release.
++            # Do not reattach input queues or change the cursor display count.
++            if not USER32.ClipCursor(ctypes.byref(updated_clip)):
++                return False
++            self.clip_rect = updated_clip
+             return True
+         if self.clip_rect is not None:
+             self.release()
+--- before/test_controller.py
++++ after/test_controller.py
+@@ -394,6 +394,72 @@
+         self.key(ord("W"))
+         self.assertIn(0, self.mapper.mapping.active_ids)
+ 
++    def start_with_held_modifiers(self, held, during_start=None):
++        self.mapper._transport_alive = lambda: True
++        self.mapper.mirror_started = True
++        self.mapper.mirror_process = SimpleNamespace(poll=lambda: None)
++        self.mapper.keyboard_hook = 101
++        self.mapper.mouse_hook = 102
++        fake_thread = Mock()
++        fake_thread.is_alive.return_value = False
++        fake_thread.start.side_effect = during_start
++        try:
++            with patch.object(c, "USER32") as api, \
++                    patch.object(c.threading, "Thread", return_value=fake_thread), \
++                    patch.object(self.mapper, "_start_monitor"), \
++                    patch.object(self.mapper, "_start_panic_watchdog"):
++                api.GetAsyncKeyState.side_effect = lambda vk: 0x8000 if vk in held else 0
++                self.assertTrue(self.mapper.start_hooks())
++                self.assertEqual(api.GetAsyncKeyState.call_count, 6)
++        finally:
++            self.mapper.keyboard_hook = self.mapper.mouse_hook = None
++            self.mapper.hook_thread = self.mapper.mirror_process = None
++
++    def test_preheld_ctrl_alt_suspend_and_resume_only_on_new_mapping_press(self):
++        for vk in (0xA2, 0xA3, 0xA4, 0xA5):
++            with self.subTest(vk=vk):
++                self.start_with_held_modifiers({vk})
++                self.assertTrue(self.mapper._mod_ctrl or self.mapper._mod_alt)
++                self.assertEqual(self.key(ord("W")), 77)
++                self.assertEqual(self.key(vk, False), 77)
++                self.assertEqual(self.key(ord("W")), 77)
++                self.assertReleased()
++                self.key(ord("W"), False)
++                self.assertEqual(self.key(ord("W")), 1)
++                self.key(ord("W"), False)
++                self.assertReleased()
++                self.transport.events.clear()
++
++    def test_preheld_shift_has_state_without_synthetic_mapping_or_hotkey(self):
++        self.start_with_held_modifiers({0xA0, 0xA1})
++        self.assertTrue(self.mapper._mod_shift)
++        self.assertEqual(self.mapper._physical_keys, {0xA0, 0xA1})
++        self.assertEqual(self.key(0xA0), 77)  # repeat is not a fresh press
++        self.assertReleased()
++        self.key(0xA0, False)
++        self.assertTrue(self.mapper._mod_shift)
++        self.key(0xA1, False)
++        self.assertFalse(self.mapper._mod_shift)
++        self.assertReleased()
++
++    def test_initialization_preserves_events_and_does_not_replay_held_mapping(self):
++        def startup_events():
++            self.assertEqual(self.key(0xA4), 77)
++            self.assertEqual(self.key(ord("W")), 77)
++        self.start_with_held_modifiers(set(), startup_events)
++        self.assertTrue(self.mapper._mod_alt)
++        self.key(0xA4, False)
++        self.assertEqual(self.key(ord("W")), 77)
++        self.assertReleased()
++        self.key(ord("W"), False)
++        self.assertEqual(self.key(ord("W")), 1)
++
++    def test_initialization_does_not_restore_modifier_released_during_install(self):
++        self.start_with_held_modifiers({0xA4}, lambda: self.key(0xA4, False))
++        self.assertFalse(self.mapper._mod_alt)
++        self.assertNotIn(0xA4, self.mapper._physical_keys)
++        self.assertEqual(self.key(ord("W")), 1)
++
+     def test_left_and_right_alt_remain_suspended_until_both_up(self):
+         self.key(0xA4)
+         self.key(0xA5)
+@@ -422,6 +488,58 @@
+         self.assertReleased()
+         self.assertEqual(self.key(ord("W")), 77)
+         self.assertEqual(self.mouse(c.WM_LBUTTONDOWN), 77)
++
++    def test_uncaptured_mouse_down_keeps_up_on_desktop_after_focus_returns(self):
++        for mode in ("mapping", "finger", "pointer"):
++            with self.subTest(mode=mode):
++                self.mapper.finger_mode = mode == "finger"
++                self.mapper.pointer_click = mode == "pointer"
++                self.mapper.pointer_to_normalized = lambda *args: (.5, .5)
++                self.focused = False
++                self.assertEqual(self.mouse(c.WM_LBUTTONDOWN), 77)
++                self.focused = True
++                self.assertEqual(self.mouse(c.WM_LBUTTONUP), 77)
++                self.flush()
++                self.assertFalse(self.transport.events)
++
++    def test_mouse_up_without_observed_down_passes_through(self):
++        self.assertEqual(self.mouse(c.WM_LBUTTONUP), 77)
++        self.assertTouchPairs([])
++
++    def test_captured_mouse_up_stays_owned_after_focus_loss(self):
++        self.assertEqual(self.mouse(c.WM_LBUTTONDOWN), 1)
++        self.focused = False
++        self.mapper._sync_input_gate()
++        self.assertFalse(self.mapper._captured_mouse)
++        self.assertIn("MOUSE_LEFT", self.mapper._swallowed_mouse)
++        self.assertEqual(self.mouse(c.WM_LBUTTONUP), 1)
++        self.assertFalse(self.mapper._swallowed_mouse)
++        self.assertTouchPairs([(.8, .8)])
++        self.focused = True
++        self.assertEqual(self.mouse(c.WM_LBUTTONUP), 77)
++
++    def test_captured_mouse_up_stays_owned_after_mode_toggle(self):
++        self.assertEqual(self.mouse(c.WM_LBUTTONDOWN), 1)
++        self.mapper.toggle_finger_mode(True)
++        self.assertEqual(self.mouse(c.WM_LBUTTONUP), 1)
++        self.assertTouchPairs([(.8, .8)])
++
++    def test_mouse_passthrough_down_does_not_acquire_up_when_capture_enabled(self):
++        self.mapper.capture_input = False
++        self.assertEqual(self.mouse(c.WM_LBUTTONDOWN), 77)
++        self.mapper.capture_input = True
++        self.assertEqual(self.mouse(c.WM_LBUTTONUP), 77)
++        self.assertTouchPairs([(.8, .8)])
++
++    def test_finger_down_releases_once_across_focus_loss_and_mode_toggle(self):
++        self.mapper.finger_mode = True
++        self.mapper.pointer_to_normalized = lambda *args: (.5, .5)
++        self.assertEqual(self.mouse(c.WM_LBUTTONDOWN), 1)
++        self.focused = False
++        self.mapper._sync_input_gate()
++        self.mapper.toggle_finger_mode(False)
++        self.assertEqual(self.mouse(c.WM_LBUTTONUP), 1)
++        self.assertTouchPairs([(.5, .5)])
+ 
+     def test_no_capture_outside_preview(self):
+         self.focused = False
+@@ -558,6 +676,34 @@
+         self.mapper._apply_mouse_capture()
+         native.release.assert_called_once()
+         self.assertFalse(self.mapper._mouse_capture_requested)
++
++    def test_captured_cursor_geometry_is_rechecked_on_capture_sync(self):
++        native = Mock(captured=True, clip_rect=(10, 20, 810, 620))
++        self.mapper._native_mouse = native
++        self.mapper._mirror_hwnd = 42
++        with patch.object(self.mapper, "_mirror_client_geometry", side_effect=[
++                (10, 20, 800, 600), (100, 200, 1200, 800)]) as geometry:
++            self.mapper._apply_mouse_capture()
++            self.mapper._apply_mouse_capture()
++        self.assertEqual(geometry.call_count, 2)
++        self.assertEqual(native.capture.call_args.args, (42, (100, 200, 1200, 800)))
++
++    def test_captured_cursor_posts_periodic_geometry_refresh_without_mismatch(self):
++        self.mapper._native_mouse = Mock(captured=True, clip_rect=(0, 0, 640, 360))
++        self.mapper._mouse_capture_requested = True
++        self.mapper._mouse_capture_update_at = 10.
++        self.mapper.hook_thread_id = 10
++        try:
++            with patch.object(c, "USER32") as api:
++                with patch.object(c.time, "monotonic", return_value=10.1):
++                    self.mapper._request_mouse_capture(True)
++                    api.PostThreadMessageW.assert_not_called()
++                with patch.object(c.time, "monotonic", return_value=10.3):
++                    self.mapper._request_mouse_capture(True)
++                    self.mapper._request_mouse_capture(True)
++                    api.PostThreadMessageW.assert_called_once()
++        finally:
++            self.mapper.hook_thread_id = None
+ 
+     def test_cursor_failed_capture_posts_a_throttled_retry(self):
+         self.mapper._native_mouse = Mock(captured=False, clip_rect=None)
+--- before/test_editor.py
++++ after/test_editor.py
+@@ -1,13 +1,14 @@
+ import io
+ import math
+-import tempfile
++import shutil
+ import tkinter as tk
+ import unittest
++import uuid
+ from pathlib import Path
+ 
+ from PIL import Image
+ 
+-from editor import AddKeyDialog, EditHistory, KIND_LABELS, KeyEditor, move_binding, resize_joystick
++from editor import AddKeyDialog, DIRECTION_LABELS, EditHistory, KIND_LABELS, KeyEditor, move_binding, resize_joystick
+ from mapping import compile_profile, profile_to_dict
+ from profile_store import load_profile
+ from test_mapping import profile
+@@ -83,14 +84,16 @@
+ 
+ class EditorCaptureTests(unittest.TestCase):
+     def setUp(self):
+-        self.directory = tempfile.TemporaryDirectory(dir=Path(__file__).parent)
+-        self.addCleanup(self.directory.cleanup)
++        # Inherit workspace rights, matching ProfileStoreTests on Windows.
++        self.directory = Path(__file__).parent / (".test-editor-" + uuid.uuid4().hex)
++        self.directory.mkdir()
++        self.addCleanup(shutil.rmtree, self.directory)
+         self.root = tk.Tk()
+         self.addCleanup(self.root.destroy)
+         self.root.withdraw()
+         image = io.BytesIO()
+         Image.new("RGB", (640, 360)).save(image, format="PNG")
+-        self.path = Path(self.directory.name) / "custom.json"
++        self.path = self.directory / "custom.json"
+         self.editor = KeyEditor(self.root, profile(), self.path, image.getvalue())
+         self.root.update()
+         self.editor.focus_force()
+@@ -237,18 +240,68 @@
+         self.capture(interact)
+         self.assertEqual(self.editor.profile["bindings"]["MOUSE_WHEEL_DOWN"]["kind"], "hold")
+ 
++    def test_no_joystick_creates_four_explicit_directions_then_rebinds_and_undoes(self):
++        from mapping import MappingEngine
++
++        self.editor.profile["bindings"] = {"SPACE": self.editor.profile["bindings"]["SPACE"]}
++        self.editor._redraw()
++        expected = {"W": ("up", (.5, .4)), "A": ("left", (.4, .5)),
++                    "S": ("down", (.5, .6)), "D": ("right", (.6, .5))}
++        for key, (direction, _target) in expected.items():
++            def interact(dialog, key=key, direction=direction):
++                dialog.kind_var.set(KIND_LABELS["joystick"])
++                dialog.direction_var.set(DIRECTION_LABELS[direction])
++                dialog.event_generate("<KeyPress>", keysym=key.lower())
++            self.capture(interact)
++        for key, (_, target) in expected.items():
++            events = []
++            engine = MappingEngine(self.editor.profile, lambda *event: events.append(event))
++            engine.key(key, True)
++            self.assertEqual(events[-1][:2], ("move", MappingEngine.JOYSTICK_ID))
++            for actual, wanted in zip(events[-1][2:], target):
++                self.assertAlmostEqual(actual, wanted)
++            engine.release_all()
++        before = profile_to_dict(self.editor.profile)
++        self.editor.joystick_direction_properties()
++        dialogs = [child for child in self.editor.winfo_children() if isinstance(child, tk.Toplevel)]
++        self.assertEqual(len(dialogs), 1)
++        dialog = dialogs[0]
++        selectors = [child for child in dialog.winfo_children() if child.winfo_class() == "TCombobox"]
++        entry = next(child for child in dialog.winfo_children() if child.winfo_class() == "TEntry")
++        selectors[0].set("W")
++        entry.insert(0, "Q")
++        selectors[1].set(DIRECTION_LABELS["right"])
++        next(child for child in dialog.winfo_children()
++             if child.winfo_class() == "TButton" and child.cget("text") == "应用").invoke()
++        self.assertFalse(dialog.winfo_exists())
++        self.assertNotIn("W", self.editor.profile["bindings"])
++        self.assertAlmostEqual(self.editor.profile["bindings"]["Q"]["to_x"], .6)
++        self.assertAlmostEqual(self.editor.profile["bindings"]["Q"]["to_y"], .5)
++        after = profile_to_dict(self.editor.profile)
++        self.editor.undo()
++        self.assertEqual(self.editor.profile, before)
++        self.editor.redo()
++        self.assertEqual(self.editor.profile, after)
++
+     def test_mouse_choice_and_joystick_creation_still_work(self):
+         self.capture(lambda dialog: dialog._choose("MOUSE_RIGHT"))
+         self.assertEqual(self.editor.selected_key, "MOUSE_RIGHT")
+ 
+         def interact(dialog):
+             dialog.kind_var.set(KIND_LABELS["joystick"])
++            dialog.event_generate("<KeyPress-e>")
++            self.assertTrue(dialog.winfo_exists())
++            self.assertIn("明确选择", dialog.error_var.get())
++            self.assertNotIn("E", self.editor.profile["bindings"])
++            dialog.direction_var.set(DIRECTION_LABELS["right"])
+             dialog.event_generate("<KeyPress-e>")
+ 
+         self.capture(interact)
+         item = self.editor.profile["bindings"]["E"]
+         self.assertEqual(item["kind"], "joystick")
+         self.assertEqual((item["x"], item["y"]), (.16, .76))
++        self.assertAlmostEqual(item["to_x"], .25)
++        self.assertAlmostEqual(item["to_y"], .76)
+         self.assertIn(self.editor.selected_key, self.editor.marks)
+         compile_profile(self.editor.profile)
+ 
+--- before/test_editor_geometry.py
++++ after/test_editor_geometry.py
+@@ -146,6 +146,104 @@
+         self.assertRejectedWithoutMutation(source, lambda: editor.with_joystick_geometry(source, .5, .5, .1, .1))
+ 
+ 
++class JoystickCreationTests(HeadlessGeometryTests):
++    def without_joystick(self):
++        source = geometry_profile()
++        source["bindings"] = {"SPACE": source["bindings"]["SPACE"]}
++        return source
++
++    def assertKeyMovesTo(self, profile, key, target):
++        events = []
++        engine = MappingEngine(profile, lambda *event: events.append(event))
++        engine.key(key, True)
++        self.assertEqual(events[0][:2], ("down", MappingEngine.JOYSTICK_ID))
++        self.assertPoint(events[0][2:], (.5, .5))
++        self.assertEqual(events[-1][:2], ("move", MappingEngine.JOYSTICK_ID))
++        self.assertPoint(events[-1][2:], target)
++        engine.key(key, False)
++        self.assertEqual(events[-1][:2], ("up", MappingEngine.JOYSTICK_ID))
++
++    def test_from_no_joystick_to_four_explicit_directions_drives_four_targets(self):
++        source = self.without_joystick()
++        before = profile_to_dict(source)
++        result = source
++        expected = {"W": ("up", (.5, .4)), "A": ("left", (.4, .5)),
++                    "S": ("down", (.5, .6)), "D": ("right", (.6, .5))}
++        for key, (direction, target) in expected.items():
++            result = editor.with_new_binding(result, key, "joystick", direction)
++            self.assertKeyMovesTo(result, key, target)
++        for key, (_, target) in expected.items():
++            self.assertKeyMovesTo(result, key, target)
++        self.assertEqual(source, before)
++
++    def test_arbitrary_keys_and_wasd_names_do_not_determine_direction(self):
++        source = self.without_joystick()
++        expected = {"Q": ("right", (.6, .5)), "E": ("down", (.5, .6)),
++                    "W": ("left", (.4, .5)), "A": ("up", (.5, .4))}
++        for key, (direction, target) in expected.items():
++            source = editor.with_new_binding(source, key, "joystick", direction)
++            self.assertKeyMovesTo(source, key, target)
++
++    def test_missing_or_invalid_direction_rejected_without_mutation(self):
++        source = self.without_joystick()
++        for direction in (None, "", "diagonal", "W"):
++            with self.subTest(direction=direction):
++                self.assertRejectedWithoutMutation(source, lambda: editor.with_new_binding(source, "W", "joystick", direction))
++        # The established three-argument button API still works.
++        self.assertEqual(editor.with_new_binding(source, "Q", "hold")["bindings"]["Q"]["kind"], "hold")
++
++    def test_can_add_after_editor_has_deleted_every_binding(self):
++        source = self.without_joystick()
++        source["bindings"].clear()
++        result = editor.with_new_binding(source, "E", "joystick", "left")
++        self.assertKeyMovesTo(result, "E", (.4, .5))
++        self.assertEqual(source["bindings"], {})
++        compile_profile(editor.with_new_binding(source, "Q", "tap"))
++
++    def test_new_direction_reuses_existing_elliptical_geometry(self):
++        source = editor.with_joystick_geometry(geometry_profile(), .4, .5, .18, .12)
++        result = editor.with_new_binding(source, "E", "joystick", "down")
++        self.assertPoint((result["bindings"]["E"]["to_x"], result["bindings"]["E"]["to_y"]), (.4, .62))
++        for key in "WASD":
++            self.assertEqual(result["bindings"][key], source["bindings"][key])
++
++    def test_edit_existing_direction_and_rebind_updates_engine_target(self):
++        source = editor.with_new_binding(self.without_joystick(), "W", "joystick", "up")
++        before = profile_to_dict(source)
++        result = editor.with_joystick_direction(source, "W", "left", name="E")
++        self.assertNotIn("W", result["bindings"])
++        self.assertKeyMovesTo(result, "E", (.4, .5))
++        self.assertEqual(source, before)
++
++    def test_rebinding_forward_keeps_asymmetric_geometry_and_extra_sprint(self):
++        source = geometry_profile()
++        source["bindings"]["W"]["to_y"] = .55
++        source["bindings"]["E"] = {"kind": "joystick", "x": .2, "y": .7, "to_x": .25, "to_y": .675}
++        source["joystick_options"]["auto_sprint"] = {
++            "key": "W", "delay": .45, "extra_y": .06, "ramp": .12, "forward_full": True}
++        result = editor.with_joystick_direction(source, "W", name="Q")
++        self.assertEqual(result["bindings"]["Q"], source["bindings"]["W"])
++        self.assertEqual(result["bindings"]["E"], source["bindings"]["E"])
++        self.assertEqual(result["joystick_options"]["auto_sprint"],
++                         dict(source["joystick_options"]["auto_sprint"], key="Q"))
++        result = editor.with_joystick_direction(result, "E", name="R")
++        self.assertEqual(result["bindings"]["R"], source["bindings"]["E"])
++        events = []
++        engine = MappingEngine(result, lambda *event: events.append(event))
++        with patch("mapping.time.monotonic", return_value=100.):
++            engine.key("Q", True)
++        engine.tick(101.)
++        self.assertAlmostEqual(events[-1][3], result["bindings"]["Q"]["to_y"] - .06)
++
++    def test_rebind_conflicts_invalid_direction_and_invalid_sprint_edit_are_atomic(self):
++        source = geometry_profile()
++        source["joystick_options"]["auto_sprint"] = {"key": "W"}
++        for key, direction, name in (("W", "left", None), ("A", "north", None),
++                                     ("A", None, "SPACE"), ("A", None, "F5"), ("SPACE", "up", None)):
++            with self.subTest(key=key, direction=direction, name=name):
++                self.assertRejectedWithoutMutation(source, lambda: editor.with_joystick_direction(source, key, direction, name=name))
++
++
+ class MouseGeometryTests(HeadlessGeometryTests):
+     def test_explicit_origin_and_bounds_preserve_remaining_options(self):
+         source = geometry_profile()
+@@ -440,6 +538,38 @@
+             with self.subTest(invalid=invalid):
+                 self.assertRejectedWithoutMutation(subject.profile, lambda: apply(dict(zip(values, invalid))))
+                 self.assertEqual(subject.profile, before)
++
++    def test_direction_form_edits_existing_custom_key_without_touching_group_geometry(self):
++        subject = self.subject
++        subject._form = Mock()
++        subject.joystick_direction_properties()
++        _title, values, apply = subject._form.call_args.args
++        choices = subject._form.call_args.kwargs["choices"]
++        self.assertEqual(choices["已有方向按键"], sorted("WASD"))
++        self.assertEqual(choices["方向"], [editor.KEEP_DIRECTION, *editor.DIRECTION_LABELS.values()])
++        before = profile_to_dict(subject.profile)
++        data = {name: str(value) for name, value in values.items()}
++        data.update({"已有方向按键": "A", "重绑为（留空保留按键）": "E", "方向": editor.DIRECTION_LABELS["down"]})
++        apply(data)
++        # _form normally records history after successful validation.
++        subject.history.record(before, subject.profile)
++        self.assertNotIn("A", subject.profile["bindings"])
++        self.assertPoint((subject.profile["bindings"]["E"]["to_x"], subject.profile["bindings"]["E"]["to_y"]), (.2, .8))
++        for key in "WSD":
++            self.assertEqual(subject.profile["bindings"][key], before["bindings"][key])
++        after = profile_to_dict(subject.profile)
++        subject.undo()
++        self.assertEqual(subject.profile, before)
++        subject.redo()
++        self.assertEqual(subject.profile, after)
++
++    def test_direction_form_without_joystick_explains_creation_entry(self):
++        subject = self.subject
++        subject.profile["bindings"] = {"SPACE": subject.profile["bindings"]["SPACE"]}
++        subject._form = Mock()
++        subject.joystick_direction_properties()
++        subject._form.assert_not_called()
++        self.assertIn("方向", subject.status_var.value)
+ 
+     def test_delete_joystick_removes_sprint_option_and_undo_restores_both(self):
+         subject = self.subject
+@@ -490,6 +620,7 @@
+         self.assertTrue(options['auto_sprint']['forward_full'])
+         self.assertEqual(options['auto_sprint']['delay'], .45)
+         self.assertEqual(options['radius_modifier'], before['joystick_options']['radius_modifier'])
++        self.assertIn('本地预设', subject.status_var.value)
+         subject.undo()
+         self.assertEqual(subject.profile, before)
+         subject.redo()
+--- before/test_native_mouse.py
++++ after/test_native_mouse.py
+@@ -175,6 +175,91 @@
+         self.assertEqual(self.api.ShowCursor.call_count, 6)
+         self.assertEqual(self.counter, 2)
+ 
++    def test_repeated_capture_updates_clip_when_geometry_changes(self):
++        self.assertTrue(self.mouse.capture(100, (10, 20, 800, 600)))
++        old_clip = self.mouse.old_clip
++        self.assertTrue(self.mouse.capture(100, (-120, 40, 640, 480)))
++        self.assertEqual(self.clip, (-120, 40, 520, 520))
++        self.assertEqual(n.rect_tuple(self.mouse.clip_rect), self.clip)
++        self.assertTrue(self.mouse.capture(100, (-120, 40, 1024, 768)))
++        self.assertEqual(self.clip, (-120, 40, 904, 808))
++        self.assertEqual(n.rect_tuple(self.mouse.clip_rect), self.clip)
++        self.assertIs(self.mouse.old_clip, old_clip)
++        self.assertEqual(self.api.ClipCursor.call_count, 3)
++        self.assertEqual(self.api.GetClipCursor.call_count, 1)
++        self.assertEqual(self.api.ShowCursor.call_count, 3)
++        self.api.AttachThreadInput.assert_called_once_with(11, 33, True)
++        self.assertEqual(self.mouse.hide_count, 3)
++        self.assertTrue(self.mouse.captured)
++
++    def test_repeated_capture_with_unchanged_geometry_skips_win32_update(self):
++        geometry = (10, 20, 800, 600)
++        self.assertTrue(self.mouse.capture(100, geometry))
++        clip_rect = self.mouse.clip_rect
++        for _ in range(3):
++            self.assertTrue(self.mouse.capture(100, geometry))
++        self.assertIs(self.mouse.clip_rect, clip_rect)
++        self.assertEqual(self.clip, (10, 20, 810, 620))
++        self.assertEqual(self.api.ClipCursor.call_count, 1)
++        self.assertEqual(self.api.GetClipCursor.call_count, 1)
++        self.assertEqual(self.api.ShowCursor.call_count, 3)
++        self.api.AttachThreadInput.assert_called_once_with(11, 33, True)
++
++    def test_release_after_clip_updates_restores_first_saved_clip(self):
++        self.assertTrue(self.mouse.capture(100, (10, 20, 800, 600)))
++        old_clip = self.mouse.old_clip
++        for geometry in ((100, 200, 300, 400), (-50, -60, 700, 800)):
++            self.assertTrue(self.mouse.capture(100, geometry))
++            self.assertIs(self.mouse.old_clip, old_clip)
++            self.assertEqual(n.rect_tuple(self.mouse.old_clip), self.original_clip)
++        self.mouse.release()
++        self.assertEqual(self.clip, self.original_clip)
++        self.assertIsNone(self.mouse.old_clip)
++        self.assertIsNone(self.mouse.clip_rect)
++        self.assertFalse(self.mouse.captured)
++        self.assertEqual(self.counter, 2)
++        self.assertEqual(self.api.ShowCursor.call_count, 6)
++        self.assertEqual(self.api.AttachThreadInput.call_count, 2)
++        self.assertEqual(self.api.AttachThreadInput.call_args.args, (11, 33, False))
++
++    def test_failed_clip_update_preserves_state_and_retries_same_geometry(self):
++        self.assertTrue(self.mouse.capture(100, (10, 20, 800, 600)))
++        clip_rect, old_clip = self.mouse.clip_rect, self.mouse.old_clip
++        self.api.ClipCursor.side_effect = None
++        self.api.ClipCursor.return_value = False
++        changed_geometry = (100, 200, 300, 400)
++        self.assertFalse(self.mouse.capture(100, changed_geometry))
++        self.assertIs(self.mouse.clip_rect, clip_rect)
++        self.assertIs(self.mouse.old_clip, old_clip)
++        self.assertEqual(self.clip, (10, 20, 810, 620))
++        self.assertTrue(self.mouse.captured)
++        self.assertEqual(self.mouse.hide_count, 3)
++        self.assertEqual(self.mouse.target_thread, 33)
++        self.assertEqual(self.counter, -1)
++        self.api.ClipCursor.side_effect = self.set_clip
++        self.assertTrue(self.mouse.capture(100, changed_geometry))
++        self.assertEqual(self.clip, (100, 200, 400, 600))
++        self.assertIs(self.mouse.old_clip, old_clip)
++        self.assertTrue(self.mouse.capture(100, changed_geometry))
++        self.assertEqual(self.api.ClipCursor.call_count, 3)
++        self.assertEqual(self.api.GetClipCursor.call_count, 1)
++        self.assertEqual(self.api.ShowCursor.call_count, 3)
++        self.api.AttachThreadInput.assert_called_once_with(11, 33, True)
++
++    def test_release_after_failed_clip_update_restores_original_clip(self):
++        self.assertTrue(self.mouse.capture(100, (10, 20, 800, 600)))
++        self.api.ClipCursor.side_effect = None
++        self.api.ClipCursor.return_value = False
++        self.assertFalse(self.mouse.capture(100, (100, 200, 300, 400)))
++        self.api.ClipCursor.side_effect = self.set_clip
++        self.mouse.release()
++        self.assertEqual(self.clip, self.original_clip)
++        self.assertIsNone(self.mouse.clip_rect)
++        self.assertIsNone(self.mouse.old_clip)
++        self.assertFalse(self.mouse.captured)
++        self.assertEqual(self.counter, 2)
++        self.assertEqual(self.api.ClipCursor.call_count, 3)
++
+     def test_same_thread_capture_does_not_attach_or_detach(self):
+         self.api.GetWindowThreadProcessId.return_value = 11
+         self.assertTrue(self.mouse.capture(100, (10, 20, 800, 600)))
+--- before/reproduce.py
++++ after/reproduce.py
+@@ -1,13 +1,13 @@
+-"""Offline review probes for the current source snapshot.
++"""Offline post-fix review probes for F1-F5 plus F6 characterization.
+ 
+-Run from project root:
+-    python review/mapping-audit-current/reproduce.py
+-Expected assertions describe the observed bugs, not desired behavior.
+-No adb, real hooks, device input or profile writes are performed.
++Run from project root: python -B review/mapping-audit-current/reproduce.py
++F1-F5 assert desired behavior. F6 retains the current vector-sum semantics.
++No adb, real hooks, device input or user-profile writes are performed.
++The original error-behavior probes are preserved in before/reproduce.py.
+ """
+ from pathlib import Path
+ import sys
+-from types import SimpleNamespace
++import unittest
+ from unittest.mock import Mock, patch
+ 
+ ROOT = Path(__file__).resolve().parents[2]
+@@ -15,52 +15,36 @@
+ 
+ import controller as c
+ import editor
+-from mapping import MappingEngine, compile_profile
++from mapping import MappingEngine
+ from test_mapping import profile
+ from test_controller import InputIntegrationTests
+ from test_native_mouse import NativeMouseTests
++from test_profile_sessions import ProfileSessionTests
+ 
+ 
+ def new_joystick_directions():
+     p = {"bindings": {"J": {"kind": "tap", "x": .8, "y": .8}}}
+-    for key in "WASD":
+-        p = editor.with_new_binding(p, key, "joystick")
++    for key, direction in zip("WASD", ("up", "left", "down", "right")):
++        p = editor.with_new_binding(p, key, "joystick", direction)
++    p = editor.with_joystick_geometry(p, .3, .6, .08, .1)
+     targets = []
+     for key in "WASD":
+         events = []
+         engine = MappingEngine(p, lambda *e: events.append(e))
+         engine.key(key, True)
+         targets.append(events[-1][2:])
+-    assert targets == [(.5, .4)] * 4, targets
+-    p = editor.with_joystick_geometry(p, .3, .6, .08, .1)
+-    assert all((p["bindings"][k]["to_x"], p["bindings"][k]["to_y"]) == (.3, .5) for k in "WASD")
+-    print("F1 editor-created W/A/S/D all move up:", targets)
++    expected = [(.3, .5), (.22, .6), (.3, .7), (.38, .6)]
++    assert all(abs(x - ex) < 1e-12 and abs(y - ey) < 1e-12
++               for (x, y), (ex, ey) in zip(targets, expected)), targets
++    print("F1 explicit W/A/S/D directions survive geometry edits:", targets)
+ 
+ 
+ def editor_profile_identity():
+-    a = {"name": "A", "bindings": {"J": {"kind": "tap", "x": .1, "y": .2}}}
+-    b = {"name": "B", "bindings": {"J": {"kind": "tap", "x": .8, "y": .9}}}
+-    mapper = SimpleNamespace(stop_hooks=Mock(), screenshot_png=lambda: b"fake_png",
+-                             profile=compile_profile(a), mode="IDLE")
+-    mapper.set_profile = lambda p: setattr(mapper, "profile", compile_profile(p))
+-    app = SimpleNamespace(mapper=mapper, root=object(), profile=a,
+-                          profile_path=Path("A.json"), log=Mock())
+-    app._run_io = lambda operation, done: done(operation())
+-    callbacks = []
+-    with patch.object(editor, "KeyEditor", side_effect=lambda root, p, path, png, on_save: callbacks.append(on_save)):
+-        c.App.open_editor(app)
+-    app.profile_path = Path("B.json")
+-    app.profile = b
+-    mapper.set_profile(b)
+-    callbacks[0](a)
+-    assert app.profile_path == Path("B.json") and app.profile["name"] == mapper.profile["name"] == "A"
+-    # Same save target selection as App.mouse_sensitivity.commit().operation().
+-    saved = []
+-    with patch("profile_store.save_profile", side_effect=lambda path, p: saved.append((path, p["name"])) or p):
+-        from profile_store import save_profile
+-        save_profile(app.profile_path, dict(app.mapper.profile))
+-    assert saved == [(Path("B.json"), "A")]
+-    print("F2 after saving old A editor: current path=B.json; runtime=A; next save=", saved)
++    case = ProfileSessionTests("test_old_a_editor_then_b_then_sensitivity_saves_b_content_to_b")
++    result = unittest.TestResult()
++    case.run(result)
++    assert result.wasSuccessful(), result.errors + result.failures
++    print("F2 save old A editor -> runtime stays B -> sensitivity writes B content to B")
+ 
+ 
+ def orphan_mouse_up():
+@@ -72,8 +56,8 @@
+         case.focused = True
+         up = case.mouse(c.WM_LBUTTONUP)
+         case.flush()
+-        assert (down, up, case.transport.events) == (77, 1, [])
+-        print("F3 desktop DOWN passed / UP swallowed:", down, up, case.transport.events)
++        assert (down, up, case.transport.events) == (77, 77, [])
++        print("F3 desktop DOWN and UP both pass through:", down, up)
+     finally:
+         case.tearDown()
+ 
+@@ -88,12 +72,13 @@
+         case.mapper._mirror_hwnd = 100
+         case.mapper._mirror_client_geometry = Mock(return_value=(10, 20, 800, 600))
+         case.mapper._apply_mouse_capture()
++        original_clip = native.mouse.old_clip
+         case.mapper._mirror_client_geometry.return_value = (100, 200, 1200, 800)
+         case.mapper._apply_mouse_capture()
+-        assert native.clip == (10, 20, 810, 620)
+-        assert case.mapper._mirror_client_geometry.call_count == native.api.ClipCursor.call_count == 1
+-        print("F4 clip after changing geometry:", native.clip,
+-              "expected:", (100, 200, 1300, 1000))
++        assert native.clip == (100, 200, 1300, 1000)
++        assert native.mouse.old_clip is original_clip
++        assert case.mapper._mirror_client_geometry.call_count == native.api.ClipCursor.call_count == 2
++        print("F4 captured clip follows new client geometry:", native.clip)
+     finally:
+         case.mapper._native_mouse = None
+         case.tearDown()
+@@ -114,14 +99,14 @@
+         case.mapper.mouse_hook = 102
+         with patch.object(c, "USER32") as api, patch.object(c.threading, "Thread", return_value=fake_thread), \
+                 patch.object(case.mapper, "_start_monitor"), patch.object(case.mapper, "_start_panic_watchdog"):
+-            api.GetAsyncKeyState.side_effect = lambda vk: 0x8000 if vk in (c.VK_MENU, 0xA4) else 0
++            api.GetAsyncKeyState.side_effect = lambda vk: 0x8000 if vk == 0xA4 else 0
+             started = case.mapper.start_hooks()
+             result = case.key(ord("W"))
+             case.flush()
+-            assert started and not case.mapper._mod_alt and result == 1
+-            assert api.GetAsyncKeyState.call_count == 0
+-            assert [e[0] for e in case.transport.events] == ["down", "move"]
+-            print("F5 preheld Alt ignored: cached_alt=False; W emitted", case.transport.events)
++            assert started and case.mapper._mod_alt and result == 77
++            assert api.GetAsyncKeyState.call_count == 6
++            assert case.transport.events == []
++            print("F5 preheld Alt initializes cache; W passes through without touch")
+     finally:
+         case.mapper.keyboard_hook = case.mapper.mouse_hook = None
+         case.mapper.hook_thread = case.mapper.mirror_process = None
+@@ -142,11 +127,11 @@
+         engine.tick(103.)
+         sprinting = events[-1][3]
+     assert abs(initial - .70) < 1e-12 and abs(sprinting - .64) < 1e-12
+-    print("F6 asymmetric W+S cancel: center=.76; actual=", initial, "after sprint=", sprinting)
++    print("F6 retained characterization: asymmetric vector sum=", initial, "after sprint=", sprinting)
+ 
+ 
+ if __name__ == "__main__":
+     for probe in (new_joystick_directions, editor_profile_identity, orphan_mouse_up,
+                   stale_cursor_clip, preheld_alt, asymmetric_opposite_cancel):
+         probe()
+-    print("6/6 review probes reproduced; product files unchanged by this script.")
++    print("6/6 passed: F1-F5 fixed behavior; F6 unchanged characterization.")
+--- before/test_profile_sessions.py
++++ after/test_profile_sessions.py
+@@ -0,0 +1,374 @@
++"""Offline App profile-session regressions; no Tk windows, hooks or disk writes."""
++import queue
++import threading
++import unittest
++from pathlib import Path
++from unittest.mock import Mock, patch
++
++import controller as c
++import editor as e
++
++
++def profile(name, key="A", sensitivity=.0003):
++    return c.profile_to_dict(c.compile_profile({
++        "name": name,
++        "bindings": {key: {"kind": "hold", "x": .2, "y": .3}},
++        "mouse": {"origin": [.6, .5], "sensitivity": sensitivity,
++                  "sensitivity_x": sensitivity, "sensitivity_y": sensitivity},
++    }))
++
++
++class FakeRoot:
++    def __init__(self):
++        self.callbacks = []
++
++    def after(self, delay, callback):
++        self.callbacks.append(callback)
++
++    def run_deferred_saves(self):
++        callbacks, self.callbacks = self.callbacks, []
++        for callback in callbacks:
++            # The periodic results poll is driven explicitly by the fixture.
++            if callback.__name__ == "<lambda>":
++                callback()
++
++
++class FakeMapper:
++    def __init__(self, source):
++        self.profile = c.compile_profile(source)
++        self._cancel_io = threading.Event()
++        self.stop_hooks = Mock()
++        self.panic_release = Mock()
++        self.screenshot_png = Mock(return_value=b"offline screenshot")
++        self.applied = []
++
++    def set_profile(self, source):
++        self.profile = c.compile_profile(source)
++        self.applied.append(self.profile)
++
++
++class FakeEditor:
++    # Exercise the real editor write-before-callback contract without a Tk root.
++    save = e.KeyEditor.save
++
++    def __init__(self, root, source, path, png, on_save):
++        self.profile = c.profile_to_dict(source)
++        self.profile_path = path
++        self.on_save = on_save
++        self.destroyed = False
++
++    def destroy(self):
++        self.destroyed = True
++
++
++class FakeVariable:
++    def __init__(self, value=""):
++        self.value = value
++
++    def get(self):
++        return self.value
++
++    def set(self, value):
++        self.value = value
++
++
++class ProfileSessionTests(unittest.TestCase):
++    def setUp(self):
++        # All paths are identities only. Persistence is an in-memory mock.
++        self.a = Path("offline-profile-sessions/A.json").resolve()
++        self.b = Path("offline-profile-sessions/B.json").resolve()
++        self.files = {self.a: profile("A", "A"), self.b: profile("B", "B", .0008)}
++        self.writes = []
++        self.editors = []
++        self.dialogs = []
++        self.variables = []
++        self.buttons = []
++        app = self.app = c.App.__new__(c.App)
++        app.root = FakeRoot()
++        app.profile_path = self.a
++        app.mapper = FakeMapper(self.files[self.a])
++        app.profile = app.mapper.profile
++        app._profile_generation = 0
++        app._profile_session = 0
++        app._busy = False
++        app._closing = False
++        app._job_cancelled = False
++        app._io_queue = queue.Queue()
++        app._results = queue.Queue()
++        app.log = Mock()
++        self.start_patch(c, "load_profile", side_effect=lambda path: c.profile_to_dict(self.files[Path(path).resolve()]))
++        self.start_patch(e, "KeyEditor", side_effect=self.make_editor)
++        self.start_patch(e, "save_profile", side_effect=self.save_profile)
++        import profile_store
++        self.start_patch(profile_store, "save_profile", side_effect=self.save_profile)
++        self.start_patch(c.tk, "Toplevel", side_effect=self.make_dialog)
++        self.start_patch(c.tk, "StringVar", side_effect=self.make_variable)
++        self.start_patch(c.ttk, "Label", return_value=Mock())
++        self.start_patch(c.ttk, "Spinbox", return_value=Mock())
++        self.start_patch(c.ttk, "Button", side_effect=self.make_button)
++        self.errors = self.start_patch(c.messagebox, "showerror")
++
++    def start_patch(self, target, attribute, **kwargs):
++        patcher = patch.object(target, attribute, **kwargs)
++        self.addCleanup(patcher.stop)
++        return patcher.start()
++
++    def save_profile(self, path, source):
++        saved = c.profile_to_dict(c.compile_profile(source))
++        path = Path(path).resolve()
++        self.files[path] = c.profile_to_dict(saved)
++        self.writes.append((path, c.profile_to_dict(saved)))
++        return saved
++
++    def make_editor(self, *args, **kwargs):
++        editor = FakeEditor(*args, **kwargs)
++        self.editors.append(editor)
++        return editor
++
++    def make_dialog(self, *args, **kwargs):
++        dialog = Mock()
++        self.dialogs.append(dialog)
++        return dialog
++
++    def make_variable(self, **kwargs):
++        variable = FakeVariable(**kwargs)
++        self.variables.append(variable)
++        return variable
++
++    def make_button(self, *args, **kwargs):
++        button = Mock(command=kwargs["command"])
++        self.buttons.append(button)
++        return button
++
++    def run_worker(self):
++        operation, done = self.app._io_queue.get_nowait()
++        try:
++            result, error = operation(), None
++        except Exception as exc:
++            result, error = None, exc
++        self.app._results.put((done, result, error))
++
++    def finish_io(self):
++        self.run_worker()
++        self.app._drain_results()
++
++    def load(self, path, finish=True):
++        with patch.object(c.filedialog, "askopenfilename", return_value=str(path)):
++            self.app.open_profile()
++        if finish:
++            self.finish_io()
++
++    def open_editor(self):
++        self.app.open_editor()
++        self.finish_io()
++        return self.editors[-1]
++
++    def open_sensitivity(self, sx=.0011, sy=.0012):
++        self.app.mouse_sensitivity()
++        self.variables[-2].set(str(sx))
++        self.variables[-1].set(str(sy))
++        return self.buttons[-1].command
++
++    def assert_active(self, path, name):
++        self.assertEqual(self.app.profile_path, path)
++        self.assertEqual(self.app.profile["name"], name)
++        self.assertIs(self.app.profile, self.app.mapper.profile)
++
++    def test_old_a_editor_then_b_then_sensitivity_saves_b_content_to_b(self):
++        old_a = self.open_editor()
++        old_a.profile["name"] = "A edited"
++        self.load(self.b)
++        old_a.save()
++        self.assert_active(self.b, "B")
++        self.assertEqual(self.writes[-1][0], self.a)
++        self.assertEqual(self.files[self.a]["name"], "A edited")
++        self.open_sensitivity()()
++        self.finish_io()
++        target, saved = self.writes[-1]
++        self.assertEqual(target, self.b)
++        self.assertEqual(saved["name"], "B")
++        self.assertEqual(set(saved["bindings"]), {"B"})
++        self.assertEqual(saved["mouse"]["sensitivity_x"], .0011)
++        self.assertEqual(saved["mouse"]["sensitivity_y"], .0012)
++        self.assert_active(self.b, "B")
++
++    def test_same_path_reload_invalidates_old_editor(self):
++        old = self.open_editor()
++        self.files[self.a] = profile("A reloaded", "R")
++        self.load(self.a)
++        old.profile["name"] = "stale A"
++        old.save()
++        self.assert_active(self.a, "A reloaded")
++        self.assertEqual(set(self.app.profile["bindings"]), {"R"})
++        self.assertEqual(self.files[self.a]["name"], "stale A")
++
++    def test_switch_away_and_back_invalidates_old_editor(self):
++        old = self.open_editor()
++        self.load(self.b)
++        self.load(self.a)
++        old.profile["name"] = "stale A"
++        old.save()
++        self.assert_active(self.a, "A")
++
++    def test_duplicate_editor_older_save_does_not_supersede_newer_session(self):
++        old = self.open_editor()
++        latest = self.open_editor()
++        old.profile["name"] = "older window"
++        old.save()
++        self.assert_active(self.a, "A")
++        latest.profile["name"] = "latest window"
++        latest.save()
++        self.assert_active(self.a, "latest window")
++        old.on_save(profile("late duplicate callback"))
++        self.assert_active(self.a, "latest window")
++
++    def test_duplicate_callback_after_successful_save_is_stale(self):
++        current = self.open_editor()
++        current.profile["name"] = "first save"
++        current.save()
++        current.on_save(profile("duplicate callback"))
++        self.assert_active(self.a, "first save")
++        self.assertEqual(len(self.app.mapper.applied), 1)
++
++    def test_editor_save_during_profile_load_waits_then_stays_on_b(self):
++        old = self.open_editor()
++        self.load(self.b, finish=False)
++        old.profile["name"] = "A during load"
++        old.save()
++        self.assert_active(self.a, "A")
++        self.assertEqual(self.app.mapper.applied, [])
++        # Even after worker completion, runtime/path stay together until drain.
++        self.run_worker()
++        self.assert_active(self.a, "A")
++        self.app._drain_results()
++        self.app.root.run_deferred_saves()
++        self.assert_active(self.b, "B")
++
++    def test_valid_editor_save_during_unrelated_busy_operation_applies_when_idle(self):
++        current = self.open_editor()
++        self.app._run_io(lambda: "device list")
++        current.profile["name"] = "deferred A"
++        current.save()
++        self.assert_active(self.a, "A")
++        self.finish_io()
++        self.app.root.run_deferred_saves()
++        self.assert_active(self.a, "deferred A")
++
++    def test_deferred_editor_save_rechecks_new_window_session(self):
++        old = self.open_editor()
++        self.app._run_io(lambda: None)
++        old.profile["name"] = "old deferred A"
++        old.save()
++        self.finish_io()
++        latest = self.open_editor()
++        self.app.root.run_deferred_saves()
++        self.assert_active(self.a, "A")
++        latest.profile["name"] = "new session"
++        latest.save()
++        self.assert_active(self.a, "new session")
++
++    def test_cancelled_profile_load_never_changes_runtime_or_path(self):
++        self.load(self.b, finish=False)
++        self.run_worker()
++        self.app.cancel_io()
++        self.app._drain_results()
++        self.assert_active(self.a, "A")
++        self.assertEqual(self.app.mapper.applied, [])
++
++    def test_failed_profile_load_preserves_editor_session(self):
++        current = self.open_editor()
++        with patch.object(c, "load_profile", side_effect=OSError("offline failure")):
++            self.load(self.b)
++        current.profile["name"] = "A after failed load"
++        current.save()
++        self.assert_active(self.a, "A after failed load")
++
++    def test_sensitivity_opened_for_a_is_stale_after_loading_b(self):
++        commit = self.open_sensitivity()
++        self.load(self.b)
++        commit()
++        self.assertEqual(self.writes, [])
++        self.assertTrue(self.app._io_queue.empty())
++        self.assert_active(self.b, "B")
++
++    def test_sensitivity_same_path_reload_is_stale(self):
++        commit = self.open_sensitivity()
++        self.files[self.a] = profile("A reloaded", "R")
++        self.load(self.a)
++        commit()
++        self.assertEqual(self.writes, [])
++        self.assert_active(self.a, "A reloaded")
++
++    def test_new_editor_invalidates_old_sensitivity_dialog(self):
++        commit = self.open_sensitivity()
++        latest = self.open_editor()
++        commit()
++        self.assertEqual(self.writes, [])
++        latest.profile["name"] = "editor wins"
++        latest.save()
++        self.assert_active(self.a, "editor wins")
++
++    def test_new_sensitivity_dialog_invalidates_old_editor_callback(self):
++        old = self.open_editor()
++        commit = self.open_sensitivity()
++        old.profile["name"] = "older A"
++        old.save()
++        self.assert_active(self.a, "A")
++        commit()
++        self.finish_io()
++        self.assert_active(self.a, "A")
++        self.assertEqual(self.files[self.a]["name"], "A")
++        self.assertEqual(self.app.profile["mouse"]["sensitivity_x"], .0011)
++
++    def test_duplicate_sensitivity_dialog_preserves_latest_session(self):
++        first = self.open_sensitivity(.002, .003)
++        latest = self.open_sensitivity(.004, .005)
++        first()
++        self.assertEqual(self.writes, [])
++        latest()
++        self.finish_io()
++        self.assertEqual(self.files[self.a]["mouse"]["sensitivity_x"], .004)
++
++    def test_sensitivity_worker_defers_runtime_change_until_result_commit(self):
++        self.open_sensitivity()()
++        self.run_worker()
++        self.assert_active(self.a, "A")
++        self.assertEqual(self.app.profile["mouse"]["sensitivity_x"], .0003)
++        self.app._drain_results()
++        self.assertEqual(self.app.profile["mouse"]["sensitivity_x"], .0011)
++        self.assert_active(self.a, "A")
++
++    def test_cancelled_sensitivity_save_does_not_desynchronize_runtime(self):
++        self.open_sensitivity()()
++        self.run_worker()
++        self.app.cancel_io()
++        self.app._drain_results()
++        self.assert_active(self.a, "A")
++        self.assertEqual(self.app.profile["mouse"]["sensitivity_x"], .0003)
++        self.assertEqual(self.app.mapper.applied, [])
++
++    def test_busy_commit_keeps_dialog_available_for_retry(self):
++        commit = self.open_sensitivity()
++        self.app._run_io(lambda: None)
++        commit()
++        self.assertEqual(self.writes, [])
++        self.dialogs[-1].destroy.assert_not_called()
++        self.finish_io()
++        commit()
++        self.finish_io()
++        self.assertEqual(self.files[self.a]["mouse"]["sensitivity_x"], .0011)
++
++    def test_close_prevents_late_editor_application(self):
++        current = self.open_editor()
++        self.app._closing = True
++        current.on_save(profile("late close callback"))
++        self.assert_active(self.a, "A")
++
++    def test_editor_snapshot_is_independent_of_active_profile(self):
++        current = self.open_editor()
++        current.profile["bindings"]["A"]["x"] = .9
++        self.assertEqual(self.app.profile["bindings"]["A"]["x"], .2)
++
++
++if __name__ == "__main__":
++    unittest.main()

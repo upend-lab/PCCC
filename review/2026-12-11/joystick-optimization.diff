@@ -1,0 +1,457 @@
+--- before/mapping.py
++++ after/mapping.py
+@@ -172,25 +172,36 @@
+         binding = normalized.get(key)
+         if not binding or binding["kind"] != "joystick" or binding["to_y"] >= binding["y"]:
+             raise ProfileError("自动奔跑键必须绑定向前的摇杆方向")
++        forward_full = sprint.get("forward_full", False)
++        if type(forward_full) is not bool:
++            raise ProfileError("auto_sprint.forward_full 必须是布尔值")
+         compiled_options["auto_sprint"] = {
+             "key": key,
+             "delay": _number(sprint.get("delay", 2.), "auto_sprint.delay", 0, 30),
+             "extra_y": _number(sprint.get("extra_y", .06), "auto_sprint.extra_y", 0, .5),
+             "ramp": _number(sprint.get("ramp", .15), "auto_sprint.ramp", .01, 2),
++            "forward_full": forward_full,
+         }
+-    modifier = options.get("radius_modifier")
+-    if modifier is not None:
++    modifier_keys = []
++    for option, default_key, default_scale, maximum in (
++        ("radius_modifier", "LSHIFT", 1.8, 5),
++        ("walk_modifier", "RSHIFT", .4, 1),
++    ):
++        modifier = options.get(option)
++        if modifier is None:
++            continue
+         if not isinstance(modifier, dict) or not centers:
+-            raise ProfileError("radius_modifier 必须是对象且配置中须有摇杆")
+-        key = normalize_key(modifier.get("key", "LSHIFT"))
++            raise ProfileError(f"{option} 必须是对象且配置中须有摇杆")
++        key = normalize_key(modifier.get("key", default_key))
+         if key in RESERVED_KEYS or key.startswith("MOUSE_") or _key_conflicts(key, toggle):
+             raise ProfileError("半径修饰键必须使用非保留键盘按键")
+-        if any(_key_conflicts(key, other) for other in normalized):
+-            raise ProfileError("半径修饰键与普通绑定冲突，请先删除同名绑定")
+-        compiled_options["radius_modifier"] = {
++        if any(_key_conflicts(key, other) for other in (*normalized, *modifier_keys)):
++            raise ProfileError("半径修饰键与已有按键冲突，请选择空闲按键")
++        compiled_options[option] = {
+             "key": key,
+-            "scale": _number(modifier.get("scale", 1.8), "radius_modifier.scale", .1, 5),
++            "scale": _number(modifier.get("scale", default_scale), option + ".scale", .1, maximum),
+         }
++        modifier_keys.append(key)
+     result["joystick_options"] = compiled_options
+     mouse = result.get("mouse", {})
+     if not isinstance(mouse, dict):
+@@ -263,12 +274,12 @@
+         except ProfileError:
+             return None
+         bindings = self.profile["bindings"]
+-        modifier = self.profile["joystick_options"].get("radius_modifier")
+-        modifier_key = modifier["key"] if modifier else None
+-        if name in bindings or name == modifier_key:
++        options = self.profile["joystick_options"]
++        modifier_keys = {options[name]["key"] for name in ("radius_modifier", "walk_modifier") if name in options}
++        if name in bindings or name in modifier_keys:
+             return name
+         generic = SIDE_GENERIC.get(name)
+-        return generic if generic in bindings or (generic is not None and generic == modifier_key) else None
++        return generic if generic in bindings or generic in modifier_keys else None
+ 
+     def touch(self, action: str, pointer_id: int, x: float, y: float) -> None:
+         """Public lifecycle entry for mapped, click and controller finger (99) input."""
+@@ -332,8 +343,8 @@
+                     return
+                 self.pressed.discard(name)
+                 self._press_order.pop(name, None)
+-            modifier = self.profile["joystick_options"].get("radius_modifier")
+-            if modifier and name == modifier["key"]:
++            options = self.profile["joystick_options"]
++            if any(options.get(option, {}).get("key") == name for option in ("radius_modifier", "walk_modifier")):
+                 self._update_joystick()
+                 return
+             binding = self.profile["bindings"][name]
+@@ -380,6 +391,8 @@
+         cx, cy = center["x"], center["y"]
+         active = [key for key in self.joystick_keys if key in self.pressed]
+         if not active:
++            self._sprint_started = None
++            self._sprint_amount = 0.
+             self.touch("up", self.JOYSTICK_ID, *self.touches.get(self.JOYSTICK_ID, (cx, cy)))
+             return
+         rx = max(abs(bindings[k]["to_x"] - cx) for k in self.joystick_keys) or max(abs(bindings[k]["to_y"] - cy) for k in self.joystick_keys)
+@@ -393,11 +406,16 @@
+         else:
+             vx, vy = sum(v[1] for v in vectors), sum(v[2] for v in vectors)
+         length = max(1., math.hypot(vx, vy))
+-        sprint = self.profile["joystick_options"].get("auto_sprint")
++        options = self.profile["joystick_options"]
++        modifier = options.get("radius_modifier")
++        walk = options.get("walk_modifier")
++        walking = bool(walk and walk["key"] in self.pressed)
++        scale = walk["scale"] if walking else modifier["scale"] if modifier and modifier["key"] in self.pressed else 1.
++        sprint = options.get("auto_sprint")
+         if sprint:
+-            eligible = sprint["key"] in self.pressed and vy < -1e-12
++            eligible = sprint["key"] in self.pressed and vy < -1e-12 and not walking and scale >= 1.
+             if not eligible:
+-                # A cancelled/backward direction must earn a fresh delay.
++                # A cancelled/backward or slow-walk direction must earn a fresh delay.
+                 self._sprint_started = None
+                 self._sprint_amount = 0.
+             else:
+@@ -405,9 +423,11 @@
+                 if self._sprint_started is None:
+                     self._sprint_started = current
+                 progress = max(0., min(1., (current - self._sprint_started - sprint["delay"]) / sprint["ramp"]))
+-                self._sprint_amount = sprint["extra_y"] * progress * progress * (3. - 2. * progress)
+-        modifier = self.profile["joystick_options"].get("radius_modifier")
+-        scale = modifier["scale"] if modifier and modifier["key"] in self.pressed else 1.
++                boost = sprint["extra_y"]
++                if sprint["forward_full"]:
++                    # Keep the same forward reach as W even after adding A/D.
++                    boost += max(0., ry * scale * (1. - abs(vy) / length))
++                self._sprint_amount = boost * progress * progress * (3. - 2. * progress)
+         target = (max(0., min(1., cx + rx * vx / length * scale)),
+                   max(0., min(1., cy + ry * vy / length * scale - self._sprint_amount)))
+         if self.JOYSTICK_ID not in self.active_ids:
+@@ -476,7 +496,7 @@
+         with self.lock:
+             if self._look_pending != (0., 0.):
+                 self._drain_look()
+-            if self.profile["joystick_options"].get("auto_sprint") and self.pressed.intersection(self.joystick_keys):
++            if self.pressed.intersection(self.joystick_keys) or self.JOYSTICK_ID in self.active_ids:
+                 self._update_joystick(current, only_changed=True)
+             for state in list(self.hold_state.values()):
+                 motion = state["motion"]
+--- before/editor.py
++++ after/editor.py
+@@ -120,6 +120,30 @@
+             return current
+         self.undo_stack.append(profile_to_dict(current))
+         return self.redo_stack.pop()
++
++
++def with_peace_joystick(profile):
++    """Apply LD-style controls without replacing calibrated geometry or buttons.
++
++    Timings are local tuning defaults, not an imported emulator configuration.
++    """
++    candidate = profile_to_dict(compile_profile(profile))
++    bindings = candidate["bindings"]
++    if any(bindings.get(key, {}).get("kind") != "joystick" for key in "WASD"):
++        raise ProfileError("请先配置完整的 WASD 摇杆")
++    options = candidate["joystick_options"]
++    options.update(opposite="last", auto_sprint={
++        "key": "W", "delay": .45, "extra_y": .06, "ramp": .12, "forward_full": True,
++    })
++    if "walk_modifier" not in options:
++        for key in ("RSHIFT", "F6", "F7", "F8", "F9", "F10"):
++            options["walk_modifier"] = {"key": key, "scale": .4}
++            try:
++                return profile_to_dict(compile_profile(candidate))
++            except ProfileError:
++                continue
++        raise ProfileError("请先为慢走腾出 RSHIFT 或 F6～F10 中的一个按键")
++    return profile_to_dict(compile_profile(candidate))
+ 
+ 
+ def with_new_binding(profile, name, kind):
+@@ -256,6 +280,8 @@
+         for label, command in (
+             ("移动 WASD 摇杆", lambda: self.begin_placement("joystick")),
+             ("摇杆位置 / 大小", self.joystick_properties),
++            ("摇杆手感", self.joystick_behavior),
++            ("雷电式摇杆", self.apply_peace_joystick),
+             ("设置视角起点", lambda: self.begin_placement("origin")),
+             ("框选视角范围", lambda: self.begin_placement("bounds")),
+             ("视角位置 / 范围", self.mouse_position_properties),
+@@ -482,6 +508,7 @@
+                 self.profile["joystick_options"].pop("auto_sprint")
+             if not joystick_keys(self.profile):
+                 self.profile.get("joystick_options", {}).pop("radius_modifier", None)
++                self.profile.get("joystick_options", {}).pop("walk_modifier", None)
+             self.history.record(before, self.profile)
+             self._redraw()
+ 
+@@ -505,7 +532,9 @@
+         dialog.transient(self)
+         dialog.grab_set()
+         variables = {}
+-        for row, (name, value) in enumerate(values.items()):
++        rows = min(13, len(values))
++        for index, (name, value) in enumerate(values.items()):
++            row, column = index % rows, (index // rows) * 2
+             label = {"jitter": "微动幅度（归一化，0 关闭）",
+                      "jitter_hz": "微动变化速度（1～60，越高越快）",
+                      "radius_modifier": "按住变更摇杆半径（true/false）",
+@@ -515,11 +544,16 @@
+                      "sprint_key": "前进键",
+                      "sprint_delay": "长按多久上推（秒）",
+                      "sprint_extra_y": "额外上推（画面高度比例）",
+-                     "sprint_ramp": "上推过渡时间（秒）"}.get(name, name)
+-            ttk.Label(dialog, text=label).grid(row=row, column=0, padx=8, pady=4, sticky=tk.W)
++                     "sprint_ramp": "上推过渡时间（秒）",
++                     "sprint_forward_full": "斜向奔跑保持前推量（true/false）",
++                     "walk_modifier": "启用按住慢走（true/false）",
++                     "walk_key": "慢走键（如 RSHIFT）",
++                     "walk_scale": "慢走半径倍率（0.1～1）",
++                     "opposite": "反向键：last 后按优先 / cancel 抵消"}.get(name, name)
++            ttk.Label(dialog, text=label).grid(row=row, column=column, padx=8, pady=4, sticky=tk.W)
+             variable = tk.StringVar(value=str(value))
+             variables[name] = variable
+-            ttk.Entry(dialog, textvariable=variable, width=30).grid(row=row, column=1, padx=8)
++            ttk.Entry(dialog, textvariable=variable, width=30).grid(row=row, column=column+1, padx=8)
+         def commit():
+             before = profile_to_dict(self.profile)
+             try:
+@@ -532,7 +566,7 @@
+             self.history.record(before, self.profile)
+             self._redraw()
+             dialog.destroy()
+-        ttk.Button(dialog, text="应用", command=commit).grid(row=len(values), column=1, pady=8)
++        ttk.Button(dialog, text="应用", command=commit).grid(row=rows, column=1, pady=8)
+ 
+     def joystick_properties(self):
+         self.cancel_placement()
+@@ -552,6 +586,28 @@
+             self.profile = with_joystick_geometry(self.profile, x/self.img_w, y/self.img_h, rx/self.img_w, ry/self.img_h)
+             self.status_var.set("摇杆位置和大小已更新 · 点击保存后生效")
+         self._form(f"摇杆位置 / 大小（画面 {self.img_w}×{self.img_h}，左上角为原点）", values, apply)
++
++    def apply_peace_joystick(self):
++        self.cancel_placement()
++        before = profile_to_dict(self.profile)
++        try:
++            candidate = with_peace_joystick(self.profile)
++        except ProfileError as exc:
++            messagebox.showerror("摇杆方案", str(exc), parent=self)
++            return
++        self.profile = candidate
++        self.history.record(before, candidate)
++        self._redraw()
++        key = candidate["joystick_options"]["walk_modifier"]["key"]
++        self.status_var.set(f"雷电式摇杆：W 长按 0.45 秒奔跑 · {key} 按住慢走 · 反向后按优先 · 点击保存生效")
++
++    def joystick_behavior(self):
++        keys = joystick_keys(self.profile)
++        if not keys:
++            self.status_var.set("请先添加 WASD 摇杆方向")
++            return
++        self.selected_key = keys[0]
++        self.properties()
+ 
+     def mouse_position_properties(self):
+         self.cancel_placement()
+@@ -582,7 +638,9 @@
+             modifier = self.profile["joystick_options"].get("radius_modifier", {})
+             values.update(radius_modifier=str(bool(modifier)).lower(), radius_key=modifier.get("key", "LSHIFT"), radius_scale=modifier.get("scale", 1.8))
+             sprint = self.profile["joystick_options"].get("auto_sprint", {})
+-            values.update(auto_sprint=str(bool(sprint)).lower(), sprint_key=sprint.get("key", "W"), sprint_delay=sprint.get("delay", 2.), sprint_extra_y=sprint.get("extra_y", .06), sprint_ramp=sprint.get("ramp", .15))
++            values.update(auto_sprint=str(bool(sprint)).lower(), sprint_key=sprint.get("key", "W"), sprint_delay=sprint.get("delay", 2.), sprint_extra_y=sprint.get("extra_y", .06), sprint_ramp=sprint.get("ramp", .15), sprint_forward_full=str(sprint.get("forward_full", False)).lower())
++            walk = self.profile["joystick_options"].get("walk_modifier", {})
++            values.update(walk_modifier=str(bool(walk)).lower(), walk_key=walk.get("key", "RSHIFT"), walk_scale=walk.get("scale", .4))
+         else:
+             values.update(kind=binding["kind"], jitter=binding.get("jitter", 0), jitter_hz=binding.get("jitter_hz", 8))
+         def apply(data):
+@@ -599,13 +657,23 @@
+                     self.profile["joystick_options"].pop("radius_modifier", None)
+                 if data["auto_sprint"].lower() not in ("true", "false"):
+                     raise ProfileError("自动奔跑开关必须填 true 或 false")
++                for field in ("sprint_forward_full", "walk_modifier"):
++                    if data[field].lower() not in ("true", "false"):
++                        raise ProfileError(f"{field} 必须填 true 或 false")
+                 if data["auto_sprint"].lower() == "true":
+                     self.profile["joystick_options"]["auto_sprint"] = {
+                         "key": data["sprint_key"], "delay": float(data["sprint_delay"]),
+                         "extra_y": float(data["sprint_extra_y"]), "ramp": float(data["sprint_ramp"]),
++                        "forward_full": data["sprint_forward_full"].lower() == "true",
+                     }
+                 else:
+                     self.profile["joystick_options"].pop("auto_sprint", None)
++                if data["walk_modifier"].lower() == "true":
++                    self.profile["joystick_options"]["walk_modifier"] = {
++                        "key": data["walk_key"], "scale": float(data["walk_scale"]),
++                    }
++                else:
++                    self.profile["joystick_options"].pop("walk_modifier", None)
+             else:
+                 move_binding(self.profile, key, float(data["x"]), float(data["y"]))
+                 self.profile["bindings"][key].update(kind=data["kind"], jitter=float(data["jitter"]), jitter_hz=float(data["jitter_hz"]))
+--- before/test_auto_sprint.py
++++ after/test_auto_sprint.py
+@@ -133,6 +133,118 @@
+             with self.subTest(change=change), self.assertRaises(ProfileError):
+                 compile_profile(source)
+ 
++    def test_forward_full_is_symmetric_and_keeps_sprint_after_strafe(self):
++        self.source['joystick_options']['auto_sprint']['forward_full'] = True
++        results = []
++        for side in ('A', 'D'):
++            for order in (('W', side), (side, 'W')):
++                self.now = 100.
++                events = []
++                engine = MappingEngine(self.source, lambda *e: events.append(e))
++                for key in order:
++                    engine.key(key, True)
++                for now in (102.075, 102.2):
++                    self.now = now
++                    engine.tick(now)
++                    results.append((side, now, events[-1][2:]))
++                self.assertAlmostEqual(events[-1][3], .58)
++                engine.key(side, False)
++                self.assertAlmostEqual(events[-1][3], .58)
++                self.assertEqual(sum(e[0] == 'down' for e in events), 1)
++        for now in (102.075, 102.2):
++            positions = [p for _, t, p in results if t == now]
++            self.assertAlmostEqual(positions[0][0] + positions[2][0], .32)
++            self.assertAlmostEqual(positions[0][1], positions[2][1])
++            self.assertEqual(positions[0], positions[1])
++            self.assertEqual(positions[2], positions[3])
++
++    def test_adding_strafe_during_full_sprint_keeps_forward_reach(self):
++        self.source['joystick_options']['auto_sprint']['forward_full'] = True
++        self.engine = MappingEngine(self.source, lambda *e: self.events.append(e))
++        self.engine.key('W', True)
++        self.tick(102.2)
++        for key in ('A', 'D'):
++            self.engine.key(key, True)
++            self.assertAlmostEqual(self.events[-1][3], .58)
++            self.engine.key(key, False)
++            self.assertAlmostEqual(self.events[-1][3], .58)
++
++    def test_walk_has_priority_over_sprint_and_radius_and_restarts_delay(self):
++        self.source['joystick_options'].update(
++            walk_modifier={'key': 'RSHIFT', 'scale': .4},
++            radius_modifier={'key': 'LSHIFT', 'scale': 1.8})
++        self.engine = MappingEngine(self.source, lambda *e: self.events.append(e))
++        self.engine.key('W', True)
++        self.tick(102.2)
++        self.engine.key('LSHIFT', True)
++        self.engine.key('RSHIFT', True)
++        self.assertAlmostEqual(self.events[-1][3], .76 - .12 * .4)
++        self.tick(110.)
++        self.assertAlmostEqual(self.events[-1][3], .712)
++        self.engine.key('LSHIFT', False)
++        self.engine.key('RSHIFT', False)
++        self.assertAlmostEqual(self.events[-1][3], .64)
++        self.tick(111.)
++        self.assertAlmostEqual(self.events[-1][3], .64)
++        self.tick(112.2)
++        self.assertAlmostEqual(self.events[-1][3], .58)
++        self.assertEqual(sum(e[0] == 'down' for e in self.events), 1)
++
++    def test_legacy_small_radius_modifier_also_suppresses_auto_sprint(self):
++        self.source['joystick_options']['radius_modifier'] = {'key': 'SHIFT', 'scale': .3}
++        self.engine = MappingEngine(self.source, lambda *e: self.events.append(e))
++        self.engine.key('LSHIFT', True)
++        self.engine.key('RSHIFT', True)
++        self.engine.key('W', True)
++        self.tick(110.)
++        self.assertAlmostEqual(self.events[-1][3], .724)
++        self.engine.key('LSHIFT', False)
++        self.assertIn('SHIFT', self.engine.pressed)
++        self.engine.key('RSHIFT', False)
++        self.assertAlmostEqual(self.events[-1][3], .64)
++
++    def test_failed_joystick_touch_recovers_on_tick_without_sprint(self):
++        for failed_action in ('down', 'move', 'up'):
++            with self.subTest(action=failed_action):
++                events = []
++                failures = [failed_action]
++                def emit(*event):
++                    if failures and event[0] == failures[0]:
++                        failures.pop()
++                        return False
++                    events.append(event)
++                engine = MappingEngine(profile(), emit)
++                if failed_action == 'up':
++                    engine.key('W', True)
++                with self.assertRaises(RuntimeError):
++                    engine.key('W', failed_action != 'up')
++                engine.tick()
++                if failed_action == 'up':
++                    self.assertFalse(engine.active_ids)
++                    self.assertEqual(events[-1][0], 'up')
++                else:
++                    self.assertEqual(events[-1], ('move', 0, .16, .64))
++                    self.assertEqual(sum(e[0] == 'down' for e in events), 1)
++                    engine.key('W', False)
++                    self.assertFalse(engine.active_ids)
++
++    def test_walk_configuration_roundtrip_and_conflicts(self):
++        self.source['joystick_options']['walk_modifier'] = {'key': 'RSHIFT', 'scale': .4}
++        compiled = compile_profile(self.source)
++        self.assertEqual(compile_profile(compiled), compiled)
++        for change in ({'key': 'W'}, {'key': 'ALT'}, {'scale': 1.1}, {'scale': True}):
++            source = copy.deepcopy(self.source)
++            source['joystick_options']['walk_modifier'].update(change)
++            with self.subTest(change=change), self.assertRaises(ProfileError):
++                compile_profile(source)
++        self.source['joystick_options']['radius_modifier'] = {'key': 'SHIFT', 'scale': 1.8}
++        with self.assertRaises(ProfileError):
++            compile_profile(self.source)
++        self.source['joystick_options'].pop('radius_modifier')
++        self.source['joystick_options']['auto_sprint']['forward_full'] = 'true'
++        with self.assertRaises(ProfileError):
++            compile_profile(self.source)
++
+     def test_compiled_profile_roundtrip_preserves_options(self):
+         compiled = compile_profile(self.source)
+         self.assertEqual(compile_profile(compiled), compiled)
+--- before/test_editor_geometry.py
++++ after/test_editor_geometry.py
+@@ -475,6 +475,51 @@
+         data["auto_sprint"] = "false"
+         apply(data)
+         self.assertNotIn("auto_sprint", compile_profile(subject.profile)["joystick_options"])
++
++    def test_peace_preset_preserves_geometry_and_buttons_and_supports_undo(self):
++        subject = self.subject
++        subject.profile['bindings']['CAPSLOCK'] = {'kind': 'tap', 'x': .8, 'y': .6}
++        subject.profile['joystick_options']['radius_modifier'] = {'key': 'LSHIFT', 'scale': 1.8}
++        before = profile_to_dict(subject.profile)
++        subject.apply_peace_joystick()
++        self.assertEqual(subject.profile['bindings'], before['bindings'])
++        self.assertEqual(subject.profile['mouse'], before['mouse'])
++        options = subject.profile['joystick_options']
++        self.assertEqual(options['opposite'], 'last')
++        self.assertEqual(options['walk_modifier'], {'key': 'RSHIFT', 'scale': .4})
++        self.assertTrue(options['auto_sprint']['forward_full'])
++        self.assertEqual(options['auto_sprint']['delay'], .45)
++        self.assertEqual(options['radius_modifier'], before['joystick_options']['radius_modifier'])
++        subject.undo()
++        self.assertEqual(subject.profile, before)
++        subject.redo()
++        self.assertTrue(subject.profile['joystick_options']['auto_sprint']['forward_full'])
++
++    def test_peace_preset_uses_free_key_and_rejects_incomplete_wasd(self):
++        source = geometry_profile()
++        source['bindings']['SHIFT'] = {'kind': 'hold', 'x': .8, 'y': .6}
++        result = editor.with_peace_joystick(source)
++        self.assertEqual(result['joystick_options']['walk_modifier']['key'], 'F6')
++        self.assertNotIn('walk_modifier', source['joystick_options'])
++        del source['bindings']['W']
++        self.assertRejectedWithoutMutation(source, lambda: editor.with_peace_joystick(source))
++
++    def test_joystick_behavior_form_edits_walk_and_forward_compensation(self):
++        subject = self.subject
++        subject._form = Mock()
++        subject.joystick_behavior()
++        _, values, apply = subject._form.call_args.args
++        data = {name: str(value) for name, value in values.items()}
++        data.update(auto_sprint='true', sprint_forward_full='true',
++                    walk_modifier='true', walk_key='RSHIFT', walk_scale='0.35')
++        apply(data)
++        options = compile_profile(subject.profile)['joystick_options']
++        self.assertEqual(options['walk_modifier']['scale'], .35)
++        self.assertTrue(options['auto_sprint']['forward_full'])
++        subject._hit = Mock(return_value=('W', None))
++        with patch.object(editor.messagebox, 'askyesno', return_value=True):
++            subject._on_right_click(self.point(200, 700))
++        self.assertNotIn('walk_modifier', compile_profile(subject.profile)['joystick_options'])
+ 
+     def test_mouse_pixel_form_applies_axis_dimensions_and_rejects_atomically(self):
+         subject = self.subject

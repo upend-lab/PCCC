@@ -1,0 +1,331 @@
+
+============================================================
+[2026-12-11 00:36:36] 启动
+[00:36:36] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[00:36:36] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[00:36:36] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[00:36:36] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[00:36:36] 测试日志行
+[00:36:36] 已断开
+
+============================================================
+[2026-12-11 00:37:17] 启动
+[00:37:17] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[00:37:17] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[00:37:17] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[00:37:17] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[00:37:19] scrcpy control 已连接（只发触控，不含视频）
+[00:37:19] 已连接 6ee84d80，USB scrcpy control 通道已建立
+[00:37:20] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[00:37:20] 视频尺寸已同步：1080x2336，可以开始捕获键鼠
+[00:37:31] Windows 输入钩子已安装（键盘 + 鼠标）
+[00:37:31] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[00:37:31] 键鼠捕获已启动；按映射键会发送到 Android
+[00:37:31] 退出捕获：Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[00:37:51] ⛔ 已释放键鼠（F12），电脑输入恢复正常
+[00:38:31] WARN: Killing the server...
+[00:38:31] 画面镜像已退出；自动停止键鼠捕获，避免输入被锁住
+[00:38:32] Windows 输入钩子已安装（键盘 + 鼠标）
+[00:38:32] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[00:38:32] 键鼠捕获已启动；按映射键会发送到 Android
+[00:38:32] 退出捕获：Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[00:38:36] ⛔ 已释放键鼠（F12），电脑输入恢复正常
+
+============================================================
+[2026-12-11 00:41:34] 启动
+[00:41:34] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[00:41:34] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[00:41:34] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[00:41:34] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[00:41:34] 已断开
+[00:42:10] 已断开
+
+============================================================
+[2026-12-11 00:42:23] 启动
+[00:42:23] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[00:42:23] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[00:42:23] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[00:42:23] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[00:43:19] scrcpy control 已连接（只发触控，不含视频）
+[00:43:19] 已连接 6ee84d80，USB scrcpy control 通道已建立
+[00:43:20] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[00:43:20] 视频尺寸已同步：1080x2336，可以开始捕获键鼠
+[00:43:21] Windows 输入钩子已安装（键盘 + 鼠标）
+[00:43:21] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[00:43:21] 键鼠捕获已启动；按映射键会发送到 Android
+[00:43:21] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[00:43:44] ⛔ 已释放键鼠（F12），电脑输入恢复正常
+[00:45:25] 已断开
+
+============================================================
+[2026-12-11 00:45:43] 启动
+[00:45:43] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[00:45:43] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[00:45:43] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[00:45:43] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[00:45:47] scrcpy control 已连接（只发触控，不含视频）
+[00:45:47] 已连接 6ee84d80，USB scrcpy control 通道已建立
+[00:45:58] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[00:45:59] 视频尺寸已同步：1080x2336，可以开始捕获键鼠
+[00:46:04] Windows 输入钩子已安装（键盘 + 鼠标）
+[00:46:04] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[00:46:04] 键鼠捕获已启动；按映射键会发送到 Android
+[00:46:04] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[00:46:23] 捕获 SPACE ↓ → 发送到手机
+[00:46:36] ⛔ 已释放键鼠（F12），电脑输入恢复正常
+[00:48:16] 已断开
+
+============================================================
+[2026-12-11 00:48:28] 启动
+[00:48:28] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[00:48:28] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[00:48:28] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[00:48:28] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[00:48:31] scrcpy control 已连接（只发触控，不含视频）
+[00:48:31] 已连接 6ee84d80，USB scrcpy control 通道已建立
+[00:48:31] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[00:48:32] 视频尺寸已同步：1080x2336，可以开始捕获键鼠
+[00:48:33] Windows 输入钩子已安装（键盘 + 鼠标）
+[00:48:33] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[00:48:33] 键鼠捕获已启动；按映射键会发送到 Android
+[00:48:33] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[00:48:57] ⛔ 已释放键鼠（Ctrl+Alt+Q），电脑输入恢复正常
+[00:49:11] 已发送 BACK 键
+[00:49:12] BACK 之后的界面：mCurrentFocus=Window{b3c99a mode=1 rootTaskId=1 u0 com.miui.home/com.miui.home.launcher.Launcher}
+[00:49:21] Windows 输入钩子已安装（键盘 + 鼠标）
+[00:49:21] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[00:49:21] 键鼠捕获已启动；按映射键会发送到 Android
+[00:49:21] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[00:49:42] ⛔ 已释放键鼠（Ctrl+Alt+Q），电脑输入恢复正常
+[00:51:24] 画面镜像已退出；自动停止键鼠捕获，避免输入被锁住
+[00:51:50] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[00:51:51] 视频尺寸已同步：1080x2336，可以开始捕获键鼠
+[00:51:51] Windows 输入钩子已安装（键盘 + 鼠标）
+[00:51:51] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[00:51:51] 键鼠捕获已启动；按映射键会发送到 Android
+[00:51:51] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[00:52:02] ⛔ 已释放键鼠（Ctrl+Alt+Q），电脑输入恢复正常
+[00:52:51] 画面镜像已退出；自动停止键鼠捕获，避免输入被锁住
+[00:53:41] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[00:53:42] 视频尺寸已同步：1080x2336，可以开始捕获键鼠
+[00:53:51] 已暂停键鼠捕获；触控指针已释放
+[00:54:32] 画面镜像已退出；自动停止键鼠捕获，避免输入被锁住
+[00:54:46] 已断开
+
+============================================================
+[2026-12-11 00:55:10] 启动
+[00:55:10] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[00:55:10] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[00:55:10] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[00:55:10] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[00:55:13] scrcpy control 已连接（只发触控，不含视频）
+[00:55:13] 已连接 6ee84d80，USB scrcpy control 通道已建立
+[00:55:14] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[00:55:14] 视频尺寸已同步：1080x2336，可以开始捕获键鼠
+[00:55:16] Windows 输入钩子已安装（键盘 + 鼠标）
+[00:55:16] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[00:55:16] 键鼠捕获已启动；按映射键会发送到 Android
+[00:55:16] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[00:55:31] ⛔ 已释放键鼠（Ctrl+Alt+Q），电脑输入恢复正常
+[00:55:54] 视频尺寸已同步：2336x1080，可以开始捕获键鼠
+[00:57:43] WARN: Device disconnected
+[00:57:43] 画面镜像已退出；自动停止键鼠捕获，避免输入被锁住
+
+============================================================
+[2026-12-11 00:58:51] 启动
+[00:58:51] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[00:58:51] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[00:58:51] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[00:58:51] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+
+============================================================
+[2026-12-11 00:59:06] 启动
+[00:59:06] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[00:59:06] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[00:59:06] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[00:59:06] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[00:59:06] 已断开
+
+============================================================
+[2026-12-11 01:00:39] 启动
+[01:00:39] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:00:39] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:00:39] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:00:39] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:00:39] 已断开
+[01:00:51] 已断开
+
+============================================================
+[2026-12-11 01:01:02] 启动
+[01:01:02] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:01:02] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:01:02] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:01:02] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:01:07] scrcpy control 已连接（只发触控，不含视频）
+[01:01:07] 已连接 6ee84d80，USB scrcpy control 通道已建立
+[01:01:09] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[01:01:09] 视频尺寸已同步：2336x1080，可以开始捕获键鼠
+[01:01:18] Windows 输入钩子已安装（键盘 + 鼠标）
+[01:01:18] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[01:01:18] 键鼠捕获已启动；按映射键会发送到 Android
+[01:01:18] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[01:01:32] ⛔ 已释放键鼠（Ctrl+Alt+Q），电脑输入恢复正常
+[01:02:30] Windows 输入钩子已安装（键盘 + 鼠标）
+[01:02:30] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[01:02:30] 键鼠捕获已启动；按映射键会发送到 Android
+[01:02:30] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[01:02:41] ⛔ 已释放键鼠（Ctrl+Alt+Q），电脑输入恢复正常
+[01:03:45] 画面镜像已经运行
+[01:03:47] Windows 输入钩子已安装（键盘 + 鼠标）
+[01:03:47] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[01:03:47] 键鼠捕获已启动；按映射键会发送到 Android
+[01:03:47] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[01:04:01] ⛔ 已释放键鼠（Ctrl+Alt+Q），电脑输入恢复正常
+[01:04:10] 已断开
+
+============================================================
+[2026-12-11 01:04:16] 启动
+[01:04:16] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:04:16] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:04:16] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:04:16] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:04:20] scrcpy control 已连接（只发触控，不含视频）
+[01:04:20] 已连接 6ee84d80，USB scrcpy control 通道已建立
+[01:04:21] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[01:04:21] 视频尺寸已同步：2336x1080，可以开始捕获键鼠
+[01:04:22] Windows 输入钩子已安装（键盘 + 鼠标）
+[01:04:22] 当前配置绑定 9 个键：A, C, D, MOUSE_LEFT, MOUSE_RIGHT, R, S, SPACE, W
+[01:04:22] 键鼠捕获已启动；按映射键会发送到 Android
+[01:04:22] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[01:04:43] 捕获已开启，但 8 秒内没收到任何按键/鼠标事件
+[01:04:43]   请按一下 W 或鼠标左键；若这里仍无「捕获 …」日志，运行：
+[01:04:43]   python controller.py --keys
+[01:05:11] 捕获 R ↓ → 发送到手机
+[01:05:12] 捕获 D ↓ → 发送到手机
+[01:05:12] 捕获 A ↓ → 发送到手机
+[01:05:12] 捕获 W ↓ → 发送到手机
+[01:05:13] 捕获 S ↓ → 发送到手机
+[01:05:13] 捕获 SPACE ↓ → 发送到手机
+[01:05:14] 捕获 SPACE ↓ → 发送到手机
+[01:05:15] 捕获 SPACE ↓ → 发送到手机
+[01:05:16] 捕获 SPACE ↓ → 发送到手机
+[01:05:16] 捕获 S ↓ → 发送到手机
+[01:05:16] 捕获 A ↓ → 发送到手机
+[01:05:16] 捕获 D ↓ → 发送到手机
+[01:05:19] ⛔ 已释放键鼠（Ctrl+Alt+Q），电脑输入恢复正常
+
+============================================================
+[2026-12-11 01:12:32] 启动
+[01:12:33] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:12:33] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:12:33] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:12:33] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:12:33] 请先连接 Android
+[01:12:33] 已断开
+
+============================================================
+[2026-12-11 01:12:37] 启动
+[01:12:37] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:12:37] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:12:37] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:12:37] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:12:39] 已断开
+
+============================================================
+[2026-12-11 01:12:43] 启动
+[01:12:43] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:12:43] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:12:43] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:12:43] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:12:44] 已断开
+[01:12:46] WARN: Killing the server...
+[01:12:46] 画面镜像已退出；自动停止键鼠捕获，避免输入被锁住
+
+============================================================
+[2026-12-11 01:12:53] 启动
+[01:12:53] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:12:53] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:12:53] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:12:53] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:12:54] 已断开
+[01:12:55] 已断开
+
+============================================================
+[2026-12-11 01:13:03] 启动
+[01:13:03] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:13:03] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:13:03] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:13:03] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:13:03] 已断开
+
+============================================================
+[2026-12-11 01:13:30] 启动
+[01:13:30] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:13:30] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:13:30] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:13:30] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:13:56] scrcpy control 已连接（只发触控，不含视频）
+[01:13:56] 已连接 6ee84d80，USB scrcpy control 通道已建立
+[01:13:56] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[01:13:57] 视频尺寸已同步：2336x1080，可以开始捕获键鼠
+[01:15:25] 鼠标模式：摇杆/开火模式（固定键位坐标）
+[01:15:25] 键位已保存并重新加载：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:15:30] WARN: Killing the server...
+[01:15:30] 画面镜像已退出；自动停止键鼠捕获，避免输入被锁住
+
+============================================================
+[2026-12-11 01:16:01] 启动
+[01:16:01] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:16:01] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:16:01] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:16:01] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:16:02] 已断开
+[01:16:05] 已断开
+
+============================================================
+[2026-12-11 01:16:10] 启动
+[01:16:10] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:16:10] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:16:10] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:16:10] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:16:11] 已断开
+
+============================================================
+[2026-12-11 01:16:32] 启动
+[01:16:32] 当前配置：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:16:32] ADB：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+[01:16:32] scrcpy：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy.exe
+[01:16:32] server：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\scrcpy-win64-v3.3.3\scrcpy-server
+[01:16:38] scrcpy control 已连接（只发触控，不含视频）
+[01:16:38] 已连接 6ee84d80，USB scrcpy control 通道已建立
+[01:16:38] 画面镜像已启动；scrcpy 使用 --no-control，键鼠由本控制器发送
+[01:16:39] 视频尺寸已同步：2336x1080，可以开始捕获键鼠
+[01:17:15] 鼠标模式：摇杆/开火模式（固定键位坐标）
+[01:17:15] 键位已保存并重新加载：D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\profiles\default.json
+[01:17:18] Windows 输入钩子已安装（键盘 + 鼠标）
+[01:17:18] 当前配置绑定 15 个键：A, C, D, ESC, G, MOUSE_4, MOUSE_LEFT, MOUSE_RIGHT, R, S, SHIFT, SPACE, W, X, Z
+[01:17:18] 键鼠捕获已启动；按映射键会发送到 Android
+[01:17:18] 退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）
+[01:17:22] 捕获 W ↓ → 发送到手机
+[01:17:24] 捕获 W ↓ → 发送到手机
+[01:17:24] 捕获 W ↓ → 发送到手机
+[01:17:25] 捕获 W ↑ → 发送到手机
+[01:17:26] 捕获 W ↓ → 发送到手机
+[01:17:27] 捕获 D ↓ → 发送到手机
+[01:17:27] 捕获 W ↑ → 发送到手机
+[01:17:27] 捕获 A ↓ → 发送到手机
+[01:17:27] 捕获 S ↓ → 发送到手机
+[01:17:27] 捕获 D ↑ → 发送到手机
+[01:17:28] 捕获 W ↑ → 发送到手机
+[01:17:28] 捕获 S ↓ → 发送到手机
+[01:17:28] 捕获 D ↑ → 发送到手机
+[01:17:28] 捕获 A ↓ → 发送到手机
+[01:17:30] 捕获 D ↓ → 发送到手机
+[01:17:31] 捕获 A ↓ → 发送到手机
+[01:17:40] 捕获已开启，但 8 秒内没收到任何按键/鼠标事件
+[01:17:40]   请按一下 W 或鼠标左键；若这里仍无「捕获 …」日志，运行：
+[01:17:40]   python controller.py --keys
+[01:17:45] ⛔ 已释放键鼠（Ctrl+Alt+Q），电脑输入恢复正常
+[01:20:04] WARN: Killing the server...
+[01:20:04] 画面镜像已退出；自动停止键鼠捕获，避免输入被锁住
+[02:02:01] 已断开

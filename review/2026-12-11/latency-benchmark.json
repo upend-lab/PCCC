@@ -1,0 +1,35 @@
+{
+  "kind": "offline Python raw-input parsing microbenchmark; mocked Win32",
+  "iterations_per_round": 20000,
+  "rounds": 7,
+  "microseconds_per_event": {
+    "before": [
+      7.588095,
+      6.75554,
+      6.513850000000001,
+      8.01324,
+      6.292515000000001,
+      7.662955,
+      7.032545
+    ],
+    "after": [
+      3.188,
+      3.6261,
+      3.9818000000000002,
+      4.08217,
+      3.0621300000000002,
+      3.3090949999999997,
+      2.835315
+    ]
+  },
+  "median_microseconds_per_event": {
+    "before": 7.032545,
+    "after": 3.3090949999999997
+  },
+  "GetRawInputData_calls_per_event": {
+    "before": 2.0,
+    "after": 1.0
+  },
+  "median_overhead_reduction_percent": 52.945981860052086,
+  "limitations": "Excludes real Win32 call cost, hook scheduling, USB, Android, game, encoding, decoding and display. Not end-to-end latency."
+}

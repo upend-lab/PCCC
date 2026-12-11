@@ -1,0 +1,86 @@
+--- adb starting (pid 4424) ---
+12-10 23:51:30.324  4424 13316 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41
+12-10 23:51:30.324  4424 13316 I adb     : main.cpp:65 Version 37.0.1-15733141
+12-10 23:51:30.324  4424 13316 I adb     : main.cpp:65 Installed as D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+12-10 23:51:30.324  4424 13316 I adb     : main.cpp:65 Running on Windows 10.0.26200
+12-10 23:51:30.324  4424 13316 I adb     : main.cpp:65 
+--- adb starting (pid 16624) ---
+12-10 23:51:34.944 16624 19052 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41
+12-10 23:51:34.944 16624 19052 I adb     : main.cpp:65 Version 37.0.1-15733141
+12-10 23:51:34.944 16624 19052 I adb     : main.cpp:65 Installed as D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+12-10 23:51:34.944 16624 19052 I adb     : main.cpp:65 Running on Windows 10.0.26200
+12-10 23:51:34.944 16624 19052 I adb     : main.cpp:65 
+--- adb starting (pid 2124) ---
+12-10 23:52:03.562  2124 19420 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41
+12-10 23:52:03.562  2124 19420 I adb     : main.cpp:65 Version 37.0.1-15733141
+12-10 23:52:03.562  2124 19420 I adb     : main.cpp:65 Installed as D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+12-10 23:52:03.562  2124 19420 I adb     : main.cpp:65 Running on Windows 10.0.26200
+12-10 23:52:03.562  2124 19420 I adb     : main.cpp:65 
+12-11 00:15:53.232  2124  9928 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:15:53.232  2124 19600 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 00:15:54.239  2124 19420 W adb     : sockets.cpp:315 timeout expired while flushing socket, closing
+--- adb starting (pid 3116) ---
+12-11 00:21:33.370  3116  2348 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41
+12-11 00:21:33.370  3116  2348 I adb     : main.cpp:65 Version 37.0.1-15733141
+12-11 00:21:33.370  3116  2348 I adb     : main.cpp:65 Installed as D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+12-11 00:21:33.370  3116  2348 I adb     : main.cpp:65 Running on Windows 10.0.26200
+12-11 00:21:33.370  3116  2348 I adb     : main.cpp:65 
+12-11 00:21:36.280  3116 10180 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:22:34.578  3116  7336 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:22:34.578  3116  1372 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 00:22:35.613  3116  2348 W adb     : sockets.cpp:315 timeout expired while flushing socket, closing
+12-11 00:23:47.550  3116  1200 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:25:38.128  3116  4320 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:25:38.128  3116  7336 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 00:25:39.174  3116  2348 W adb     : sockets.cpp:315 timeout expired while flushing socket, closing
+--- adb starting (pid 7400) ---
+12-11 00:34:04.848  7400  3232 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41
+12-11 00:34:04.848  7400  3232 I adb     : main.cpp:65 Version 37.0.1-15733141
+12-11 00:34:04.848  7400  3232 I adb     : main.cpp:65 Installed as D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+12-11 00:34:04.848  7400  3232 I adb     : main.cpp:65 Running on Windows 10.0.26200
+12-11 00:34:04.848  7400  3232 I adb     : main.cpp:65 
+12-11 00:35:41.094  7400 11288 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 00:35:41.094  7400 12056 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:35:42.146  7400  3232 W adb     : sockets.cpp:315 timeout expired while flushing socket, closing
+12-11 00:36:51.168  7400 10260 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:36:51.169  7400 15880 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 00:41:46.455  7400  3232 I adb     : adb.cpp:1288 adb server killed by remote request
+12-11 00:41:46.455  7400  3232 I adb     : transport.cpp:1123 kicking transport 0xf97098 6ee84d80
+12-11 00:41:46.455  7400  2796 E adb     : adb_usb_connection.cpp:52 AdbUsbConnection: terminated (data): No error
+12-11 00:41:46.455  7400  2796 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+--- adb starting (pid 13716) ---
+12-11 00:41:48.758 13716  3332 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41
+12-11 00:41:48.758 13716  3332 I adb     : main.cpp:65 Version 37.0.1-15733141
+12-11 00:41:48.758 13716  3332 I adb     : main.cpp:65 Installed as D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+12-11 00:41:48.758 13716  3332 I adb     : main.cpp:65 Running on Windows 10.0.26200
+12-11 00:41:48.758 13716  3332 I adb     : main.cpp:65 
+--- adb starting (pid 7668) ---
+12-11 00:42:07.372  7668 15736 I adb     : main.cpp:65 Android Debug Bridge version 1.0.41
+12-11 00:42:07.372  7668 15736 I adb     : main.cpp:65 Version 37.0.1-15733141
+12-11 00:42:07.372  7668 15736 I adb     : main.cpp:65 Installed as D:\zuiyou\文档\deepseek-harness\default-workspace\pc-controller\tools\platform-tools\adb.exe
+12-11 00:42:07.372  7668 15736 I adb     : main.cpp:65 Running on Windows 10.0.26200
+12-11 00:42:07.372  7668 15736 I adb     : main.cpp:65 
+12-11 00:53:31.140  7668  4360 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:53:31.140  7668 10180 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 00:53:32.142  7668 15736 W adb     : sockets.cpp:315 timeout expired while flushing socket, closing
+12-11 00:54:32.890  7668 15400 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:54:32.890  7668  6712 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 00:57:43.061  7668  6176 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 00:57:43.061  7668  6272 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 00:57:44.067  7668 15736 W adb     : sockets.cpp:315 timeout expired while flushing socket, closing
+12-11 03:06:52.598  7668 11908 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 03:06:52.903  7668  6488 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 03:06:52.903  7668 16116 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 03:06:53.250  7668  6416 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 10:47:15.774  7668  4632 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 13:06:30.847  7668  1924 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 14:59:14.022  7668  1524 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 15:00:34.036  7668 13948 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 15:01:51.999  7668 10904 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 15:02:14.360  7668 15744 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 15:05:44.701  7668  8448 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 15:08:56.041  7668 14632 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 15:30:26.968  7668  8916 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 15:30:27.621  7668  4976 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 15:30:27.926  7668 14432 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
+12-11 15:30:27.926  7668  4860 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error

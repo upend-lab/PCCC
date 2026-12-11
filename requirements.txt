@@ -1,0 +1,3 @@
+# Windows controller dependencies (verified on Python 3.12.4)
+Pillow==12.0.0
+# adb.exe and scrcpy.exe are external runtime tools; see ../README-USB-MAPPER.md.

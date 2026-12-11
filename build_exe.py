@@ -40,7 +40,10 @@ README = """pccv1 · USB Mapper 键鼠控制台
 - tools：随附的 scrcpy 3.3.3、ADB 及运行库。
 - profiles：默认键位模板。
 - user-data：随包携带的初始配置；首次启动会复制到用户目录。
-- %LOCALAPPDATA%\\pccv1：实际可写的键位、画质设置和运行日志。
+- %LOCALAPPDATA%\\pccv1：优先保存键位、画质设置和运行日志。
+- 上述目录写入失败时，自动使用 EXE 旁的 user-data；再尝试 %APPDATA%\\pccv1。
+- 实际使用的位置会显示在控制台日志中的“数据目录”一行。
+- 可用 USBMAPPER_DATA_DIR 环境变量指定数据目录；指定目录须可写。
 
 请将文件夹解压到任意可访问目录后启动。移动时请连同整个 pccv1 文件夹一起移动。
 首次启动会自动迁移随包配置；已有用户配置不会被覆盖。
@@ -52,6 +55,21 @@ def copy_configuration(source: Path, destination: Path) -> None:
     destination.parent.mkdir(parents=True, exist_ok=True)
     if not destination.exists():
         shutil.copy2(source, destination)
+
+
+def release_files() -> list[Path]:
+    """Only ship release assets, not unrelated/nested extracted releases."""
+    files = []
+    for name in (
+        "pccv1.exe", "_internal", "tools", "profiles", "user-data",
+        "使用说明.txt", "文件校验.json", "端游灵敏度对齐说明.md",
+    ):
+        path = OUTPUT / name
+        if path.is_dir():
+            files.extend(child for child in path.rglob("*") if child.is_file())
+        elif path.is_file():
+            files.append(path)
+    return sorted(files)
 
 
 def main() -> None:
@@ -106,7 +124,7 @@ def main() -> None:
     if guide.is_file():
         shutil.copy2(guide, OUTPUT / guide.name)
     manifest = []
-    for path in sorted(OUTPUT.rglob("*")):
+    for path in release_files():
         if path.is_file() and path.name != "文件校验.json":
             manifest.append({
                 "file": path.relative_to(OUTPUT).as_posix(),
@@ -118,7 +136,7 @@ def main() -> None:
     )
     archive = ROOT / "pccv1.zip"
     with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
-        for path in sorted(OUTPUT.rglob("*")):
+        for path in release_files():
             if path.is_file():
                 bundle.write(path, path.relative_to(ROOT))
     print(f"Release: {OUTPUT}")

@@ -4857,7 +4857,7 @@
   {
     "file": "_internal/base_library.zip",
     "bytes": 1334069,
-    "sha256": "a04550721a92e6035a8ef655f3b6126a2e61a51f50c592556ae68c7b026e1a8b"
+    "sha256": "b0e46e5f48262b8e65f9275483234c2398c8ed6ecf56c9d1c0d3f91e3e78a466"
   },
   {
     "file": "_internal/ffi.dll",
@@ -4991,8 +4991,8 @@
   },
   {
     "file": "pccv1.exe",
-    "bytes": 2818634,
-    "sha256": "323abb7f16dff2c0605ab9919cfeb3de55160c98c3d00998d7570e13a1ba6705"
+    "bytes": 2820822,
+    "sha256": "3269399847792148a4d78e4b727662d67e89226bb7e4a3d8fbd7dd0b7afe0e42"
   },
   {
     "file": "profiles/default.json",
@@ -5076,8 +5076,8 @@
   },
   {
     "file": "使用说明.txt",
-    "bytes": 1033,
-    "sha256": "5695e1f231368a1627a4eee520edb7ab1bae76db720d61fffc12bc520992e10c"
+    "bytes": 1300,
+    "sha256": "2a33457d185c473308a509a98665f94369c55a7f8f458b042adb4c2570034939"
   },
   {
     "file": "端游灵敏度对齐说明.md",

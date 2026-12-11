@@ -26,6 +26,7 @@ from mapping import MappingEngine, load_profile, compile_profile, profile_to_dic
 from transport import ScrcpyControlError, ScrcpyControlTransport
 from event_scheduler import EventScheduler
 from coordinate_mapper import CoordinateMapper
+from data_paths import prepare_data_dir
 from native_mouse import NativeMouse, WM_CAPTURE_UPDATE
 from video_settings import VideoSettings
 import sensitivity_dialog
@@ -67,11 +68,21 @@ VIDEO_BITRATES = ("4", "8", "12", "16", "20", "24", "32", "50")
 # "cannot open ...adb.log: Permission denied". Point TMP/TEMP at a private
 # directory so the daemon always has a writable log location.
 ADB_TMP = DATA_DIR / "adb-tmp"
+_DATA_DIR_READY = False
+
+
+def _prepare_data_dir() -> None:
+    global DATA_DIR, ADB_TMP, _DATA_DIR_READY
+    if not _DATA_DIR_READY:
+        DATA_DIR = prepare_data_dir(APP_DIR, frozen=bool(getattr(sys, "frozen", False)))
+        ADB_TMP = DATA_DIR / "adb-tmp"
+        _DATA_DIR_READY = True
 
 
 def adb_env() -> dict[str, str]:
     env = dict(os.environ)
     try:
+        _prepare_data_dir()
         ADB_TMP.mkdir(parents=True, exist_ok=True)
     except OSError:
         return env
@@ -1613,7 +1624,7 @@ class App:
         self.root.geometry("1180x820")
         self.root.minsize(1080, 760)
         setup_theme(self.root)
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
+        _prepare_data_dir()
         _seed_user_data()
         self._closing = False
         self._busy = False
@@ -1631,6 +1642,7 @@ class App:
         self._disk_logs: queue.Queue[str | None] = queue.Queue(maxsize=4000)
         self._log_thread = threading.Thread(target=self._write_logs, name="usbmapper-log", daemon=True)
         self._log_thread.start()
+        self.log(f"数据目录：{DATA_DIR}")
         # Keep bundled templates pristine; first use creates a writable user copy.
         if profile_path.resolve().parent == (APP_DIR / "profiles").resolve():
             user_profile = DATA_DIR / "profiles" / profile_path.name

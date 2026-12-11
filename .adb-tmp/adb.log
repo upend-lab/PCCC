@@ -84,3 +84,5 @@
 12-11 15:30:27.621  7668  4976 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
 12-11 15:30:27.926  7668 14432 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed
 12-11 15:30:27.926  7668  4860 E adb     : adb_usb_connection.cpp:68 AdbUsbConnection: 1 - write terminated: No error
+12-11 17:10:43.334  7668 15736 W adb     : sockets.cpp:315 timeout expired while flushing socket, closing
+12-11 17:39:58.338  7668 16836 I adb     : transport.cpp:1222 6ee84d80: connection terminated: read failed

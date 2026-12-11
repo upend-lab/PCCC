@@ -320,6 +320,68 @@ class ScrcpyControlTransport:
                 self.positions[pointer_id] = (x, y)
             return True
 
+    def send_batch(self, events) -> bool:
+        """Validate and encode ordered touch/key events before one socket write.
+
+        Touch lifecycle changes are simulated against private copies. A malformed
+        event, pointer overflow or failed write leaves the local registry intact.
+        A partial write still poisons the session through _send(); never retry it.
+        This is wire batching, not an atomic transaction on the Android side.
+        """
+        with self.lock:
+            if self.sock is None or self.invalid:
+                return False
+            active = list(self.active)
+            positions = dict(self.positions)
+            packets = []
+            for event in events:
+                event = tuple(event)
+                if len(event) == 3 and event[0] == "key":
+                    _, keycode, down = event
+                    packets.append(struct.pack(">BBIII", self.TYPE_KEYCODE,
+                                               0 if down else 1, int(keycode), 0, 0))
+                    continue
+                if len(event) != 5 or event[0] != "touch":
+                    raise ValueError(f"invalid batch event: {event!r}")
+                _, action, pointer_id, x, y = event
+                if action not in ("down", "up", "move"):
+                    raise ValueError(f"unknown touch action: {action}")
+                if not isinstance(pointer_id, int) or not 0 <= pointer_id < 0xFFFFFFFFFFFFFFFF:
+                    raise ValueError("pointer_id must be a non-reserved unsigned 64-bit integer")
+                if not self.ready:
+                    return False
+                known = pointer_id in active
+                if action == "down" and known or action == "up" and not known:
+                    continue
+                starting = not known and action != "up"
+                if starting and len(active) >= self.MAX_POINTERS:
+                    return False
+                if action == "up":
+                    x, y = positions[pointer_id]
+                x, y = float(x), float(y)
+                if not math.isfinite(x) or not math.isfinite(y):
+                    raise ValueError("touch coordinates must be finite")
+                width, height = self.device_width, self.device_height
+                px, py = CoordinateMapper.pixel_position(x, y, width, height)
+                wire_action = self.ACTION_UP if action == "up" else self.ACTION_DOWN if starting else self.ACTION_MOVE
+                packets.append(struct.pack(
+                    ">BBQiiHHHII", self.TYPE_TOUCH, wire_action, pointer_id,
+                    px, py, width, height, 0 if action == "up" else 0xFFFF, 0, 0,
+                ))
+                if action == "up":
+                    active.remove(pointer_id)
+                    positions.pop(pointer_id)
+                else:
+                    if starting:
+                        active.append(pointer_id)
+                    positions[pointer_id] = (x, y)
+            if packets and not self._send(b"".join(packets)):
+                return False
+            self.active[:] = active
+            self.positions.clear()
+            self.positions.update(positions)
+            return True
+
     def release_all(self) -> bool | None:
         """Writer-only release; False means a release was not sent.
 

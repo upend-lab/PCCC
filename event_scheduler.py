@@ -45,13 +45,20 @@ class _Work:
 
 class EventScheduler:
     def __init__(self, transport=None, *, capacity: int = 8192,
+                 move_rate_hz: int = 240,
                  on_failure: Callable[[Exception], None] | None = None,
                  on_error: Callable[[Exception], None] | None = None):
         if capacity < 1:
             raise ValueError('capacity must be positive')
         if on_failure is not None and on_error is not None:
             raise ValueError('use either on_failure or on_error')
+        if type(move_rate_hz) is not int or not 0 <= move_rate_hz <= 8000:
+            raise ValueError('move_rate_hz must be an integer in 0..8000')
         self.capacity = int(capacity)
+        self.move_rate_hz = move_rate_hz
+        self._move_interval = 1. / move_rate_hz if move_rate_hz else 0.
+        self._next_move_at = 0.
+        self._flush_ticket = 0
         self._on_failure = on_failure or on_error
         self._condition = threading.Condition()
         self._queue: deque[_Work] = deque()
@@ -111,6 +118,7 @@ class EventScheduler:
             self._queued = 0
             self._generation += 1
             self._latencies.clear()
+            self._next_move_at = 0.
             self._session = (_Session(transport, self._generation)
                              if transport is not None else None)
             self._condition.notify_all()
@@ -267,6 +275,8 @@ class EventScheduler:
         deadline = None if timeout is None else time.monotonic() + max(0, timeout)
         with self._condition:
             generation, target = self._generation, self._ticket
+            self._flush_ticket = max(self._flush_ticket, target)
+            self._condition.notify_all()
             while True:
                 if generation != self._generation or self.failed:
                     return False
@@ -295,6 +305,29 @@ class EventScheduler:
     def _execute(self, work: _Work) -> None:
         session = work.session
         transport = session.transport  # never re-read self._session inside a send
+        send_batch = getattr(transport, 'send_batch', None)
+        if callable(send_batch) and all(event[0] in ('touch', 'key') for event in work.events):
+            with self._condition:
+                if not session.valid:
+                    self._dropped += len(work.events)
+                    return
+            keys = set(session.keys)
+            for event in work.events:
+                if event[0] == 'key':
+                    _, keycode, down = event
+                    if down:
+                        if keycode not in keys and len(keys) >= self.capacity:
+                            raise BufferError('pressed key registry capacity exceeded')
+                        keys.add(keycode)
+                    else:
+                        keys.discard(keycode)
+            if send_batch(work.events) is False:
+                raise OSError('transport send_batch returned False')
+            session.keys = keys
+            work.completed = len(work.events)
+            with self._condition:
+                self._sent += work.completed
+            return
         for index, event in enumerate(work.events):
             with self._condition:
                 if not session.valid:
@@ -337,8 +370,22 @@ class EventScheduler:
                 while not self._queue and not self._closing:
                     self._condition.wait()
                 if self._queue:
+                    first = self._queue[0]
+                    delay = self._next_move_at - time.monotonic()
+                    # Raw reports keep updating the mapping immediately. Only
+                    # pure absolute MOVE targets wait briefly for a newer target.
+                    # Lifecycle/key barriers and explicit flush bypass pacing;
+                    # never move a pending target across a DOWN/UP or reset.
+                    if (first.move and delay > 0. and not self._closing
+                            and first.ticket > self._flush_ticket
+                            and all(pending.move for pending in self._queue)):
+                        self._condition.wait(delay)
+                        continue
                     work = self._queue.popleft()
                     self._queued -= len(work.events)
+                    if work.move:
+                        now = time.monotonic()
+                        self._next_move_at = max(now, self._next_move_at) + self._move_interval
                 elif self._session is not None and self._session.valid:
                     self._ticket += 1
                     work = _Work(self._session, (('release',),), self._ticket, time.monotonic())

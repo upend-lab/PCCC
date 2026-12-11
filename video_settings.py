@@ -8,9 +8,9 @@ from dataclasses import dataclass
 class VideoSettings:
     """Video limits; zero size/FPS preserve native size or unlimited FPS."""
 
-    max_size: int = 1280
+    max_size: int = 0
     max_fps: int = 60
-    bitrate_mbps: int = 8
+    bitrate_mbps: int = 32
     low_latency: bool = True
 
     def __post_init__(self) -> None:
@@ -45,13 +45,23 @@ class VideoSettings:
             "low_latency": self.low_latency,
         }
 
+    def summary(self) -> str:
+        size = "原生" if self.max_size == 0 else f"长边{self.max_size}px"
+        fps = "不限帧" if self.max_fps == 0 else f"{self.max_fps}FPS上限"
+        return f"{size} / {fps} / {self.bitrate_mbps}Mbps"
+
     def cli_args(self) -> list[str]:
-        """Build scrcpy arguments without coupling limits to buffer latency."""
-        args = ["--video-codec=h264", f"--video-bit-rate={self.bitrate_mbps}M"]
+        """Request realtime encoding and expose actual rendering statistics.
+
+        MediaCodec hints may be ignored by an encoder; they are requests, not
+        proof of an end-to-end latency guarantee. Compatibility mode omits them.
+        """
+        args = ["--video-codec=h264", f"--video-bit-rate={self.bitrate_mbps}M",
+                "--video-buffer=0", "--print-fps", "--verbosity=debug"]
         if self.max_size > 0:
             args.append(f"--max-size={self.max_size}")
         if self.max_fps > 0:
             args.append(f"--max-fps={self.max_fps}")
         if self.low_latency:
-            args.append("--video-buffer=0")
+            args.append("--video-codec-options=max-bframes=0,latency=0,priority=0")
         return args

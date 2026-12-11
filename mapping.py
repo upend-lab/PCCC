@@ -10,6 +10,7 @@ from types import MappingProxyType
 from typing import Any, Callable
 
 from touch_jitter import SmoothJitter
+from touch_motion import TouchMotion, TouchTransition
 
 EMIT_ACTIONS = {"down", "move", "up"}
 BINDING_KINDS = {"tap", "hold", "joystick"}
@@ -93,6 +94,10 @@ def compile_profile(profile: Mapping[str, Any]) -> Mapping[str, Any]:
     if result.get("schema", SCHEMA) != SCHEMA:
         raise ProfileError("配置 schema 不匹配")
     result.update(schema=SCHEMA, version=SCHEMA_VERSION)
+    try:
+        result['touch_motion'] = TouchMotion.from_dict(result.get('touch_motion', {})).to_dict()
+    except ValueError as exc:
+        raise ProfileError(str(exc)) from exc
     if "name" in result and not isinstance(result["name"], str):
         raise ProfileError("name 必须是字符串")
     if "screen" in result and not isinstance(result["screen"], dict):
@@ -158,6 +163,8 @@ def compile_profile(profile: Mapping[str, Any]) -> Mapping[str, Any]:
         for field, low, high in (("jitter", 0, 0.2), ("jitter_hz", 1, 60)):
             if field in binding:
                 _number(binding[field], f"{key}.{field}", low, high)
+        if 'tap_ms' in binding:
+            _number(binding['tap_ms'], f'{key}.tap_ms', 0, 250)
     if len(centers) > 1:
         raise ProfileError("旧格式摇杆方向中心不一致，请先统一四方向中心")
     options = result.get("joystick_options", {})
@@ -255,9 +262,15 @@ class MappingEngine:
     LOOK_ID = 1
     MAX_LOOK_SEGMENTS = 32
 
-    def __init__(self, profile: Mapping[str, Any], emit: Callable[[str, int, float, float], Any]):
+    def __init__(self, profile: Mapping[str, Any], emit: Callable[[str, int, float, float], Any], *, clock=None):
         self.profile = compile_profile(profile)
         self.emit = emit
+        self.clock = clock if clock is not None else time.monotonic
+        self.motion = TouchMotion.from_dict(self.profile['touch_motion'])
+        self.tap_state: dict[Any, tuple[int, float]] = {}
+        self._joystick_motion = None
+        self._look_ready_at = 0.
+        self._look_last_input = 0.
         self.lock = threading.RLock()
         self.pressed: set[str] = set()
         self._physical_keys: dict[str, str] = {}
@@ -320,6 +333,13 @@ class MappingEngine:
     _emit = touch
 
     def _alloc_id(self) -> int:
+        # Keep room for look/joystick within Android's ten contacts. Retire an
+        # older short tap before admitting another mapped button.
+        if len(self.active_ids) >= 8 and self.tap_state:
+            token = min(self.tap_state, key=lambda key: self.tap_state[key][1])
+            pointer_id, _ = self.tap_state[token]
+            self.touch('up', pointer_id, *self.touches[pointer_id])
+            self.tap_state.pop(token)
         for _ in range(62):
             candidate = self.next_id
             self.next_id = 2 + ((self.next_id - 1) % 62)
@@ -360,20 +380,19 @@ class MappingEngine:
             binding = self.profile["bindings"][name]
             kind = binding["kind"]
             if kind == "tap" and down:
-                pointer_id = self._alloc_id()
                 tx, ty = self._jittered(binding)
-                self.touch("down", pointer_id, tx, ty)
-                self.touch("up", pointer_id, tx, ty)
+                self.tap(tx, ty, token=name, duration_ms=binding.get('tap_ms', self.motion.tap_ms))
             elif kind == "hold":
                 if down:
                     pointer_id = self._alloc_id()
-                    self.touch("down", pointer_id, binding["x"], binding["y"])
+                    tx, ty = self._jittered(binding)
+                    self.touch("down", pointer_id, tx, ty)
                     self.hold_ids[name] = pointer_id
                     amount = binding.get("jitter", 0.)
-                    now = time.monotonic()
+                    now = self.clock()
                     self.hold_state[name] = {
-                        "id": pointer_id, "x": binding["x"], "y": binding["y"],
-                        "motion": SmoothJitter(binding["x"], binding["y"], amount,
+                        "id": pointer_id, "x": tx, "y": ty,
+                        "motion": SmoothJitter(tx, ty, amount,
                                                binding.get("jitter_hz", 8.), now) if amount > 0 else None,
                         "last_emit": now,
                     }
@@ -385,15 +404,35 @@ class MappingEngine:
             elif kind == "joystick":
                 sprint = self.profile["joystick_options"].get("auto_sprint")
                 if sprint and name == sprint["key"]:
-                    self._sprint_started = time.monotonic() if down else None
+                    self._sprint_started = self.clock() if down else None
                     self._sprint_amount = 0.
                 self._update_joystick()
 
     def _jittered(self, binding: Mapping[str, Any]) -> tuple[float, float]:
         amount = binding.get("jitter", 0.)
-        return binding["x"] + random.uniform(-amount, amount), binding["y"] + random.uniform(-amount, amount)
+        # Reduce spread at edges rather than clipping many samples onto an edge.
+        return tuple(value + random.triangular(-min(amount, value, 1-value),
+                                                min(amount, value, 1-value), 0.)
+                     for value in (binding['x'], binding['y']))
+
+    def tap(self, x, y, *, token='pointer', duration_ms=None):
+        """Immediate DOWN and tick-driven UP; no sleeping on input threads."""
+        duration = self.motion.tap_ms if duration_ms is None else _number(duration_ms, 'tap_ms', 0, 250)
+        with self.lock:
+            previous = self.tap_state.get(token)
+            if previous:
+                pointer_id, _ = previous
+                self.touch('up', pointer_id, *self.touches.get(pointer_id, (x, y)))
+                self.tap_state.pop(token)
+            pointer_id = self._alloc_id()
+            self.touch('down', pointer_id, x, y)
+            if duration:
+                self.tap_state[token] = (pointer_id, self.clock() + duration / 1000.)
+            else:
+                self.touch('up', pointer_id, x, y)
 
     def _update_joystick(self, now: float | None = None, *, only_changed: bool = False) -> None:
+        now = self.clock() if now is None else now
         if not self.joystick_keys:
             return
         bindings = self.profile["bindings"]
@@ -404,6 +443,7 @@ class MappingEngine:
             self._sprint_started = None
             self._sprint_amount = 0.
             self.touch("up", self.JOYSTICK_ID, *self.touches.get(self.JOYSTICK_ID, (cx, cy)))
+            self._joystick_motion = None
             return
         rx = max(abs(bindings[k]["to_x"] - cx) for k in self.joystick_keys) or max(abs(bindings[k]["to_y"] - cy) for k in self.joystick_keys)
         ry = max(abs(bindings[k]["to_y"] - cy) for k in self.joystick_keys) or rx
@@ -429,7 +469,7 @@ class MappingEngine:
                 self._sprint_started = None
                 self._sprint_amount = 0.
             else:
-                current = time.monotonic() if now is None else now
+                current = now
                 if self._sprint_started is None:
                     self._sprint_started = current
                 progress = max(0., min(1., (current - self._sprint_started - sprint["delay"]) / sprint["ramp"]))
@@ -442,6 +482,9 @@ class MappingEngine:
                   max(0., min(1., cy + ry * vy / length * scale - self._sprint_amount)))
         if self.JOYSTICK_ID not in self.active_ids:
             self.touch("down", self.JOYSTICK_ID, cx, cy)
+        if self._joystick_motion is None:
+            self._joystick_motion = TouchTransition((cx, cy), now)
+        target = self._joystick_motion.move_to(target, now, self.motion.joystick_ms / 1000.)
         if not only_changed or self.touches.get(self.JOYSTICK_ID) != target:
             self.touch("move", self.JOYSTICK_ID, *target)
 
@@ -451,6 +494,7 @@ class MappingEngine:
             self.look_active = False
             self.look_x, self.look_y = self._look_origin()
             self._look_pending = (0., 0.)
+            self._look_ready_at = 0.
 
     def mouse(self, dx: float, dy: float) -> None:
         if not math.isfinite(dx) or not math.isfinite(dy):
@@ -464,9 +508,13 @@ class MappingEngine:
             vx = dx * sx * (-1 if mouse.get("invert_x", False) else 1)
             vy = dy * sy * (-1 if mouse.get("invert_y", False) else 1)
             self._look_pending = self._look_pending[0] + vx, self._look_pending[1] + vy
+            self._look_last_input = self.clock()
             self._drain_look()
 
-    def _drain_look(self) -> None:
+    def _drain_look(self, now=None) -> None:
+        now = self.clock() if now is None else now
+        if now < self._look_ready_at:
+            return
         vx, vy = self._look_pending
         mouse = self.profile["mouse"]
         left, top, right, bottom = mouse["bounds"]
@@ -495,17 +543,27 @@ class MappingEngine:
             vx, vy = vx * (1. - fraction), vy * (1. - fraction)
             if fraction < 1.:
                 self.touch("up", self.LOOK_ID, self.look_x, self.look_y)
+                if self.motion.look_lift_ms:
+                    self._look_ready_at = now + self.motion.look_lift_ms / 1000.
+                    break
             else:
                 break
         self._look_pending = vx, vy
 
     def tick(self, now: float | None = None) -> None:
-        current = time.monotonic() if now is None else now
+        current = self.clock() if now is None else now
         if not math.isfinite(current):
             raise ValueError("tick time must be finite")
         with self.lock:
+            for token, (pointer_id, deadline) in list(self.tap_state.items()):
+                if current >= deadline:
+                    self.touch('up', pointer_id, *self.touches[pointer_id])
+                    self.tap_state.pop(token)
             if self._look_pending != (0., 0.):
-                self._drain_look()
+                self._drain_look(current)
+            if (self.look_active and self._look_pending == (0., 0.) and self.motion.look_idle_ms
+                    and current - self._look_last_input >= self.motion.look_idle_ms / 1000.):
+                self.reset_look()
             if self.pressed.intersection(self.joystick_keys) or self.JOYSTICK_ID in self.active_ids:
                 self._update_joystick(current, only_changed=True)
             for state in list(self.hold_state.values()):
@@ -537,6 +595,9 @@ class MappingEngine:
             self._sprint_amount = 0.
             self.hold_ids.clear()
             self.hold_state.clear()
+            self.tap_state.clear()
+            self._joystick_motion = None
+            self._look_ready_at = 0.
             self.look_active = self.LOOK_ID in self.active_ids
             if not self.look_active:
                 self.look_x, self.look_y = self._look_origin()

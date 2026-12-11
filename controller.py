@@ -4,7 +4,6 @@ import argparse
 import ctypes
 from ctypes import wintypes
 import os
-import json
 import secrets
 import logging
 from logging.handlers import RotatingFileHandler
@@ -27,6 +26,10 @@ from transport import ScrcpyControlError, ScrcpyControlTransport
 from event_scheduler import EventScheduler
 from coordinate_mapper import CoordinateMapper
 from data_paths import prepare_data_dir
+from profile_sessions import ProfileSessions
+from settings_store import SettingsStore
+from touch_motion import TouchMotion, MOTION_PRESETS
+from mirror_metrics import MirrorMetrics
 from native_mouse import NativeMouse, WM_CAPTURE_UPDATE
 from video_settings import VideoSettings
 import sensitivity_dialog
@@ -55,6 +58,8 @@ def _default_data_dir() -> Path:
 
 DATA_DIR = _default_data_dir()
 VIDEO_PRESETS = {
+    "原生清晰 · 60帧": (0, 60, 32),
+    "极速响应 · 降分辨率": (1280, 60, 12),
     "流畅优先": (1280, 60, 8),
     "清晰均衡": (1920, 60, 16),
     "高刷优先": (1920, 120, 20),
@@ -137,8 +142,9 @@ VK_CONTROL = 0x11
 VK_MENU = 0x12
 PANIC_VK = 0x51  # Q: Ctrl+Alt+Q always releases the input hooks
 PANIC_VK_ALT = 0x7B  # F12: single-key escape hatch
+ALT_KEYS = {0x12, 0xA4, 0xA5}
 # Always pass system escape keys through. Tab and Shift can be mapped;
-# _sync_input_gate suspends capture while Ctrl or Alt is held, preserving Alt+Tab.
+# Ctrl/focus loss suspend capture; Alt chords are forwarded without unlocking.
 PROTECTED_VK = {
     0x11, 0x12,                             # CONTROL / MENU(Alt)
     0x5B, 0x5C,                             # LWIN / RWIN
@@ -397,6 +403,7 @@ class Mapper:
         self._cancel_io = threading.Event()
         self._physical_keys: set[int] = set()
         self._captured_keys: set[int] = set()
+        self._swallowed_keys: set[int] = set()
         self._captured_mouse: set[str] = set()
         # Desktop UP ownership survives touch release on focus/mode changes.
         self._swallowed_mouse: set[str] = set()
@@ -404,6 +411,7 @@ class Mapper:
         self._key_events_during_init: set[int] = set()
         self._wheel_remainder = 0
         self._modifiers: set[int] = set()
+        self._alt_toggle_pending = False
         self._suspended = True
         self._geometry_pending = False
         self.mode = "IDLE"
@@ -456,6 +464,9 @@ class Mapper:
         self._link_lost = False
         self.mirror_started = False
         self.video_settings = VideoSettings()
+        self.mirror_video_settings: VideoSettings | None = None
+        self.mirror_metrics = MirrorMetrics()
+        self.usb_link_label = ""
         self.trace_keys = False
         self._last_key_at = 0.0
         self._no_key_warned = False
@@ -472,8 +483,11 @@ class Mapper:
                 with self._input_lock:
                     if self.hook_thread and self.hook_thread.is_alive() and self._sync_input_gate():
                         self._mapping_call(self.mapping.tick)
-            except Exception:
-                pass
+                    elif self.mapping.tap_state:
+                        # Test/pointer taps also need their UP without hooks.
+                        self._mapping_call(self.mapping.tick)
+            except Exception as exc:
+                self.panic_release(f"输入状态更新失败：{exc}")
             ticks += 1
             if ticks % 60:
                 continue
@@ -623,7 +637,6 @@ class Mapper:
             return False
         self.serial = self.preferred_serial or devices[0]
         self.preferred_serial = self.serial
-        self._ensure_sender()
         if not self.scrcpy_server:
             self.log("找不到 scrcpy-server；请解压 scrcpy-win64-v3.3.3.zip 到 pc-controller/tools/")
             self.serial = None
@@ -644,7 +657,20 @@ class Mapper:
             self.mode = "IDLE"
             self._start_monitor()
             self._transport_error_reported = False
-            self.log(f"已连接 {self.serial}，USB scrcpy control 通道已建立")
+            self.log(f"已连接 {self.serial}，scrcpy control 通道已建立")
+            self.usb_link_label = "USB 速率待核实"
+            # Windows ADB may omit usb: and return 'unknown' for get-devpath.
+            # A simple online hardware serial plus an exact registry key and a
+            # unique live VID/PID match identifies USB conservatively. Network
+            # endpoints, mDNS names and emulators remain unclassified.
+            if re.fullmatch(r"[A-Za-z0-9]+", self.serial):
+                from usb_link import find_usb_link
+                library = Path(self.scrcpy).parent / "libusb-1.0.dll" if self.scrcpy else APP_DIR / "missing-libusb.dll"
+                link = find_usb_link(library.resolve(), self.serial)
+                if link:
+                    self.usb_link_label = f"实际连接：{link.speed_label}"
+                    self.log(self.usb_link_label)
+            self.log(f"输入发送：纯 MOVE 最高 {self.scheduler.move_rate_hz} Hz；DOWN/UP/按键即时；批次单写")
             return True
         except (OSError, ScrcpyControlError, subprocess.SubprocessError) as exc:
             self.log(f"建立 scrcpy control 失败：{exc}")
@@ -724,10 +750,6 @@ class Mapper:
             return None
         return data
 
-    def _clear_stale_mirror_forward(self) -> None:
-        # scrcpy owns its tunnel; this instance never sweeps global forwards.
-        return
-
     def start_mirror(self) -> bool:
         if not self.serial:
             self.log("请先点击“连接 Android”")
@@ -738,8 +760,8 @@ class Mapper:
         if self.mirror_process and self.mirror_process.poll() is None:
             self.log("画面镜像已经运行；画质修改将在关闭投屏窗口并重新启动镜像后生效")
             return True
-        self._clear_stale_mirror_forward()
         self._mirror_hwnd = None
+        self.mirror_metrics = MirrorMetrics()
         self._mirror_title = f"USB Mapper Preview [{self.serial}:{secrets.token_hex(4)}]"
         video = self.video_settings
         try:
@@ -761,6 +783,7 @@ class Mapper:
         except (OSError, subprocess.SubprocessError) as exc:
             self.log(f"启动画面镜像失败：{exc}")
             return False
+        self.mirror_video_settings = video
         threading.Thread(
             target=self._read_mirror_log, args=(self.mirror_process,),
             name="usbmapper-mirror-log", daemon=True,
@@ -773,6 +796,26 @@ class Mapper:
         self.log(f"画面镜像已启动：{size} / {fps} / {video.bitrate_mbps} Mbps；键鼠由本控制器发送")
         return True
 
+    def restart_mirror(self) -> bool:
+        """Release capture, stop only our preview, then apply current settings."""
+        self.stop_hooks()
+        with self._session_lock:
+            process, self.mirror_process = self.mirror_process, None
+            self.mirror_started = False
+            self._mirror_hwnd = None
+        # Detach before waiting: the old log reader/monitor must not mark a
+        # replacement preview as disconnected while this process is exiting.
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=2)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait(timeout=2)
+        if self._cancel_io.is_set() or self._shutdown.is_set():
+            return False
+        return self.start_mirror()
+
     def _read_mirror_log(self, process: subprocess.Popen[Any]) -> None:
         if not process.stdout:
             return
@@ -780,6 +823,7 @@ class Mapper:
             if process is not self.mirror_process or self._shutdown.is_set():
                 return
             text = line.strip()
+            self.mirror_metrics = self.mirror_metrics.update(text)
             if "Texture:" in text:
                 match = re.search(r"Texture:\s*(\d+)x(\d+)", text)
                 if match:
@@ -813,7 +857,9 @@ class Mapper:
                         except (OSError, ScrcpyControlError, subprocess.SubprocessError) as exc:
                             self._geometry_failed(process, transport, exc)
                     continue
-            if "ERROR" in text or "WARN" in text:
+            if any(marker in text for marker in (
+                    "ERROR", "WARN", " fps", "Renderer:", "Using video encoder:",
+                    "Video codec option set:", "Video codec", "OpenGL")):
                 self.log(text)
         with self._session_lock:
             if process is self.mirror_process:
@@ -874,9 +920,6 @@ class Mapper:
     def _map_key(self, name: str, down: bool) -> bool:
         return self._mapping_call(self.mapping.key, name, down)
 
-    def _ensure_sender(self) -> None:
-        return
-
     def _sender_failed(self, error: Exception) -> None:
         self._link_lost = True
         if not self._transport_error_reported:
@@ -904,7 +947,7 @@ class Mapper:
     def _sync_input_gate(self) -> bool:
         allowed = (not self.stop_event.is_set() and not self._input_initializing
                    and not self._link_lost and not self._geometry_pending
-                   and not self._mod_ctrl and not self._mod_alt
+                   and not self._mod_ctrl
                    and self._mirror_is_foreground())
         if not allowed:
             self._request_mouse_capture(False)
@@ -984,7 +1027,9 @@ class Mapper:
         with self._input_lock:
             self._physical_keys.clear()
             self._modifiers.clear()
+            self._alt_toggle_pending = False
             self._swallowed_mouse.clear()
+            self._swallowed_keys.clear()
             self._key_events_during_init.clear()
             self._input_initializing = True
             self._suspended = True
@@ -992,7 +1037,6 @@ class Mapper:
         self.last_mouse = None
         self._transport_error_reported = False
         self.hooks_failed = False
-        self._ensure_sender()
         self._last_key_at = time.monotonic()
         self._no_key_warned = False
         self.hook_thread = threading.Thread(target=self._hook_loop, name="usbmapper-hooks", daemon=True)
@@ -1013,7 +1057,7 @@ class Mapper:
         self._start_panic_watchdog()
         self._start_monitor()
         self.log("键鼠捕获已启动；按映射键会发送到 Android")
-        self.log("退出捕获：F12 或 Ctrl+Alt+Q（随时可用，鼠标按住 Alt 也能临时脱出）")
+        self.log("退出捕获：F12 或 Ctrl+Alt+Q；单独按下并松开 Alt 切换手指模式")
         return True
 
     def _unhook_all(self) -> None:
@@ -1040,8 +1084,10 @@ class Mapper:
             self._link_lost = True
         with self._input_lock:
             self._modifiers.clear()
+            self._alt_toggle_pending = False
             self._physical_keys.clear()
             self._swallowed_mouse.clear()
+            self._swallowed_keys.clear()
             self._input_initializing = False
             self._key_events_during_init.clear()
             self._mod_ctrl = self._mod_alt = self._mod_shift = False
@@ -1295,6 +1341,16 @@ class Mapper:
         if self._input_initializing:
             self._key_events_during_init.add(vk)
         first_down = down and vk not in self._physical_keys
+        if down and vk not in ALT_KEYS:
+            # Alt+Tab, Alt+F4 and every other chord must stay system shortcuts.
+            self._alt_toggle_pending = False
+        elif first_down and vk in ALT_KEYS:
+            if (not self._mod_alt and not self._mod_ctrl
+                    and not self._physical_keys.intersection({0x10, 0xA0, 0xA1, 0x5B, 0x5C})
+                    and self._sync_input_gate()):
+                self._alt_toggle_pending = True
+            else:
+                self._alt_toggle_pending = False
         if down:
             self._physical_keys.add(vk)
         else:
@@ -1312,12 +1368,26 @@ class Mapper:
         if self.trace_keys:
             self.log(f"按键 vk=0x{vk:02X} name={name} {'↓' if down else '↑'} 绑定={bool(self.mapping.resolve_key(name))}")
         was_captured = vk in self._captured_keys
+        # Desktop event ownership survives Android release on focus changes.
+        was_swallowed = vk in self._swallowed_keys
+        if up:
+            self._swallowed_keys.discard(vk)
         # A captured UP is handled even if focus/mode changed before this event.
         if up and was_captured:
             self._map_key(name, False)
             self._captured_keys.discard(vk)
         allowed = self._sync_input_gate()
+        if up and vk in ALT_KEYS and not self._mod_alt:
+            pending, self._alt_toggle_pending = self._alt_toggle_pending, False
+            if pending and allowed:
+                self.toggle_finger_mode()
         if vk in PROTECTED_VK:
+            return self._call_next(self.keyboard_hook, n_code, w_param, l_param)
+        if self._mod_alt:
+            # Let Windows handle Alt combinations, but do not release cursor
+            # capture just because Alt is held. Focus loss still releases it.
+            if was_swallowed:
+                return 1
             return self._call_next(self.keyboard_hook, n_code, w_param, l_param)
         if self._is_finger_hotkey(vk):
             other_hotkey_down = any(key != vk and self._is_finger_hotkey(key) for key in self._physical_keys)
@@ -1326,7 +1396,11 @@ class Mapper:
                     self.toggle_finger_mode()
                 self._captured_keys.add(vk)
             if allowed or was_captured:
-                return 1 if self.capture_input else self._call_next(self.keyboard_hook, n_code, w_param, l_param)
+                if self.capture_input:
+                    if down:
+                        self._swallowed_keys.add(vk)
+                    return 1
+                return self._call_next(self.keyboard_hook, n_code, w_param, l_param)
         if allowed and not self.finger_mode and self.mapping.resolve_key(name):
             if first_down:
                 if not self._map_key(name, True):
@@ -1334,8 +1408,10 @@ class Mapper:
                 self._captured_keys.add(vk)
                 self._log_key_event(name, True)
             if self.capture_input and (vk in self._captured_keys or was_captured):
+                if down:
+                    self._swallowed_keys.add(vk)
                 return 1
-        if was_captured and self.capture_input:
+        if was_swallowed or (was_captured and self.capture_input):
             return 1
         return self._call_next(self.keyboard_hook, n_code, w_param, l_param)
 
@@ -1382,8 +1458,7 @@ class Mapper:
             if self._geometry_pending or self._link_lost or not self.transport or not self.transport.ready:
                 return False
             def click():
-                self.mapping.touch("down", 99, x, y)
-                self.mapping.touch("up", 99, x, y)
+                self.mapping.tap(x, y)
             return self._mapping_call(click)
 
     def _transport_alive(self) -> bool:
@@ -1443,7 +1518,7 @@ class Mapper:
     def _need_mouse_hook(self) -> bool:
         """The mouse hook is always installed; it never swallows movement.
 
-        Keeping it on means finger mode (F5) can be toggled at any time
+        Keeping it on means finger mode (Alt tap or configured hotkey) can be toggled at any time
         without reloading the profile.
         """
         return True
@@ -1453,6 +1528,7 @@ class Mapper:
             self._release_inputs()
             self.finger_mode = (not self.finger_mode) if on is None else bool(on)
             self.mode = "FINGER" if self.finger_mode else "CAPTURING"
+            self._sync_input_gate()
         self.log("手指模式：开（左键拖动，右键 BACK，中键 HOME）" if self.finger_mode else "手指模式：关")
         return self.finger_mode
 
@@ -1529,6 +1605,8 @@ class Mapper:
 
     def _mouse_event(self, n_code: int, w_param: int, l_param: int) -> int:
         if n_code >= 0:
+            if self._mod_alt and w_param != WM_MOUSEMOVE:
+                self._alt_toggle_pending = False
             data = ctypes.cast(l_param, ctypes.POINTER(MSLLHOOKSTRUCT)).contents
             point = (int(data.pt.x), int(data.pt.y))
             if (w_param == WM_MOUSEMOVE and self._raw_mouse_ready
@@ -1652,21 +1730,16 @@ class App:
             profile_path = user_profile
         self.profile_path = profile_path.resolve()
         self.profile = load_profile(self.profile_path)
-        self._profile_generation = 0
-        self._profile_session = 0
+        self._profile_sessions = ProfileSessions(self.profile_path)
         self.mapper = Mapper(self.log, self.profile)
         self.profile = self.mapper.profile
         self.mapper.capture_input = not passthrough
         self.settings_path = DATA_DIR / "settings.json"
-        self._settings_lock = threading.RLock()
-        self._settings = {}
+        self._settings_store = SettingsStore(self.settings_path)
         try:
-            settings = json.loads(self.settings_path.read_text(encoding="utf-8"))
-            if isinstance(settings, dict):
-                self._settings = settings
-                serial = settings.get("serial")
-                self.mapper.preferred_serial = serial if isinstance(serial, str) else None
-                self.mapper.video_settings = VideoSettings.from_dict(settings.get("video", {}))
+            settings = self._settings_store.load()
+            self.mapper.preferred_serial = settings.get("serial")
+            self.mapper.video_settings = VideoSettings.from_dict(settings.get("video", {}))
         except (OSError, ValueError) as exc:
             if self.settings_path.exists():
                 self.log(f"设置读取异常，投屏使用默认参数：{exc}")
@@ -1682,6 +1755,15 @@ class App:
     def _poll_state(self) -> None:
         """Keep the status line honest: unplugging USB must change it."""
         mapper = self.mapper
+        video_status = mapper.mirror_metrics.summary()
+        if mapper.mirror_started and mapper.mirror_video_settings is not None:
+            video_status = f"运行中：{mapper.mirror_video_settings.summary()}\n{video_status}"
+            if mapper.mirror_video_settings != mapper.video_settings:
+                video_status += "\n画质已修改，等待应用。"
+        else:
+            video_status = "镜像未运行 · " + video_status
+        self.video_runtime_var.set(video_status)
+        self.link_runtime_var.set(mapper.usb_link_label or "连接后读取 USB 实际速率")
         capturing = bool(mapper.hook_thread and mapper.hook_thread.is_alive())
         if self._closing:
             return
@@ -1831,8 +1913,9 @@ class App:
         ttk.Button(profile_row, text="切换配置", style="Quiet.TButton", command=self.open_profile).pack(side=tk.RIGHT)
         shortcuts = ttk.Frame(mapping)
         shortcuts.pack(fill=tk.X)
-        for i, (label, command) in enumerate((("按键编辑器", self.open_editor), ("手指模式 · F5", self.toggle_finger),
-                                             ("鼠标灵敏度", self.mouse_sensitivity), ("端游灵敏度对齐", self.desktop_sensitivity))):
+        for i, (label, command) in enumerate((("按键编辑器", self.open_editor), ("手指模式 · Alt", self.toggle_finger),
+                                             ("鼠标灵敏度", self.mouse_sensitivity), ("端游灵敏度对齐", self.desktop_sensitivity),
+                                             ("触控手感", self.touch_feel))):
             shortcuts.columnconfigure(i % 2, weight=1, uniform="mapping")
             ttk.Button(shortcuts, text=label, command=command).grid(row=i // 2, column=i % 2,
                 sticky="ew", padx=(0, 5) if i % 2 == 0 else (5, 0), pady=(0, 8))
@@ -1846,7 +1929,7 @@ class App:
                         command=self._toggle_pick).pack(anchor=tk.W, pady=(10, 0))
         self._build_video_controls(right)
         tips = self._card(right, "随时切回电脑", pady=(14, 0))
-        for key, description in (("F12", "立即退出键鼠捕获"), ("Alt", "按住，临时释放鼠标"), ("Ctrl + Alt + Q", "紧急停止并释放输入")):
+        for key, description in (("F12", "立即退出键鼠捕获"), ("Alt", "按一次切换手指模式"), ("Ctrl + Alt + Q", "紧急停止并释放输入")):
             row = ttk.Frame(tips)
             row.pack(fill=tk.X, pady=(9, 0))
             ttk.Label(row, text=key, foreground=C["accent"], font=("Segoe UI", 10, "bold"), width=17).pack(side=tk.LEFT)
@@ -1929,7 +2012,7 @@ class App:
         for number, title, description in (
             ("01", "连接 Android", "用 USB 数据线连接手机，打开开发者选项中的 USB 调试，并在手机上允许调试。\n在「设备控制」中刷新设备，然后点击「连接设备」。"),
             ("02", "启动镜像，调整键位", "选择适合设备的投屏画质，点击「启动镜像」。\n打开按键编辑器，拖动键位、摇杆与视角范围；保存后应用到当前方案。"),
-            ("03", "开始捕获，自由切换", "点击「开始捕获」，将投屏窗口置于前台。F5 切换手指模式，按住 Alt 临时释放鼠标。\nF12 或 Ctrl + Alt + Q 立即退出捕获；拔线或关闭投屏也会停止捕获。"),
+            ("03", "开始捕获，自由切换", "点击「开始捕获」，将投屏窗口置于前台。打开背包后按下并松开 Alt 进入手指模式；再按一次恢复视角控制。F5 仍可切换。\nAlt+Tab 用于切换窗口；F12 或 Ctrl + Alt + Q 退出捕获。"),
         ):
             card = self._card(page, f"{number}   {title}", pady=(0, 14))
             ttk.Label(card, text=description, style="Muted.TLabel", justify=tk.LEFT,
@@ -1953,7 +2036,7 @@ class App:
                                              state="readonly", values=(*VIDEO_PRESETS, "自定义"), width=12)
         self.video_preset_combo.grid(row=0, column=1, sticky="ew")
         self.video_preset_combo.bind("<<ComboboxSelected>>", self._select_video_preset)
-        ttk.Checkbutton(presets, text="低延迟镜像", variable=self.low_latency_var,
+        ttk.Checkbutton(presets, text="实时编码（零帧等待提示）", variable=self.low_latency_var,
                         command=self._on_video_change).grid(row=1, column=0, columnspan=2, sticky="w", pady=(10, 0))
         options = ttk.Frame(video)
         options.pack(fill=tk.X, pady=(10, 0))
@@ -1973,7 +2056,26 @@ class App:
         hint = ttk.Label(video, textvariable=self.video_hint_var, style="Caption.TLabel", wraplength=290)
         hint.pack(anchor=tk.W, fill=tk.X, pady=(5, 0))
         hint.bind("<Configure>", lambda event: hint.configure(wraplength=max(100, event.width)))
+        ttk.Button(video, text="应用所选画质 · 重启镜像", style="Primary.TButton",
+                   command=self.apply_video).pack(anchor=tk.W, fill=tk.X, pady=(12, 8))
+        self.video_runtime_var = tk.StringVar(value="投屏帧率待采样")
+        self.link_runtime_var = tk.StringVar(value="连接后读取 USB 实际速率")
+        ttk.Label(video, textvariable=self.video_runtime_var, style="Caption.TLabel",
+                  wraplength=290).pack(anchor=tk.W)
+        ttk.Label(video, textvariable=self.link_runtime_var, style="Caption.TLabel",
+                  wraplength=290).pack(anchor=tk.W, pady=(4, 0))
         self._sync_video_preset()
+
+    def apply_video(self) -> None:
+        if self._busy or self._closing:
+            return
+        if not self._on_video_change():
+            return
+        if self.mapper.transport and self.mapper.transport.ready:
+            self.log("正在应用所选画质并重启镜像；完成后点击「开始捕获」")
+            self._run_io(self.mapper.restart_mirror)
+        else:
+            self.log("所选画质已保存，连接设备并启动镜像后生效")
 
     def _video_from_controls(self) -> VideoSettings:
         size, fps = self.video_size_var.get(), self.video_fps_var.get()
@@ -1998,11 +2100,7 @@ class App:
         self._on_video_change()
 
     def _save_settings(self, **changes) -> None:
-        from profile_store import atomic_write_json
-        with self._settings_lock:
-            candidate = {**self._settings, **changes}
-            atomic_write_json(self.settings_path, candidate)
-            self._settings = candidate
+        self._settings_store.update(**changes)
 
     def _on_video_change(self, _event=None) -> bool:
         try:
@@ -2014,7 +2112,10 @@ class App:
             self.log(f"画质设置未保存：{exc}")
             return False
         self.mapper.video_settings = settings
-        self.video_hint_var.set("已保存，下次启动镜像生效。镜像运行中请先关闭投屏窗口，再启动镜像。")
+        hint = "已保存；点击「应用所选画质 · 重启镜像」立即生效。"
+        if (settings.max_size == 0 or settings.max_size >= 1920) and settings.bitrate_mbps < 12:
+            hint += " 当前高分辨率配低码率，运动画面易糊；可选「原生清晰 · 60帧」。"
+        self.video_hint_var.set(hint)
         return True
 
     def log(self, text: str) -> None:
@@ -2067,7 +2168,10 @@ class App:
                 if error:
                     self.log(f"后台操作失败：{error}")
                 elif done and not self._job_cancelled:
-                    done(result)
+                    try:
+                        done(result)
+                    except Exception as exc:
+                        self.log(f"后台操作结果处理失败：{exc}")
         except queue.Empty:
             pass
         self._results_after = self.root.after(50, self._drain_results)
@@ -2110,7 +2214,10 @@ class App:
         def operation():
             ok = self.mapper.connect()
             if ok:
-                self._save_settings(serial=self.mapper.serial)
+                try:
+                    self._save_settings(serial=self.mapper.serial)
+                except (OSError, ValueError) as exc:
+                    self.log(f"设备已连接，但设备选择未保存：{exc}")
             return ok
         def completed(ok):
             self.device_combo.configure(values=self.mapper.devices)
@@ -2152,21 +2259,19 @@ class App:
             "手指模式：开（左键=手指按下，按住拖动=滑动）" if on else "手指模式：关"
         )
 
-    def _new_profile_session(self) -> tuple[Path, int, int]:
+    def _new_profile_session(self):
         """Bind a window to one activation and supersede older edit windows."""
-        self._profile_session += 1
-        return self.profile_path.resolve(), self._profile_generation, self._profile_session
+        return self._profile_sessions.new()
 
-    def _profile_session_current(self, session: tuple[Path, int, int]) -> bool:
-        return session == (self.profile_path.resolve(), self._profile_generation, self._profile_session)
+    def _profile_session_current(self, session) -> bool:
+        return self._profile_sessions.current(session)
 
     def _activate_profile(self, profile, path: Path) -> None:
         self.mapper.set_profile(profile)
         self.profile = self.mapper.profile
         self.profile_path = path.resolve()
         # Reloading the same path must also invalidate old window snapshots.
-        self._profile_generation += 1
-        self._profile_session += 1
+        self._profile_sessions.activate(self.profile_path)
         self._refresh_profile_label()
 
     def _apply_profile_session(self, session, profile, message: str) -> None:
@@ -2226,10 +2331,9 @@ class App:
             except (ValueError, TypeError) as exc:
                 messagebox.showerror("灵敏度无效", str(exc), parent=dialog)
                 return
-            from profile_store import save_profile
             def operation():
                 self.mapper.stop_hooks()
-                return save_profile(session[0], candidate)
+                return self._profile_sessions.save(session, candidate)
             def completed(saved):
                 self._apply_profile_session(
                     session, saved,
@@ -2241,6 +2345,64 @@ class App:
             row=5, column=0, sticky="w", padx=24, pady=(0, 24))
         ttk.Button(dialog, text="保存并应用", command=commit, style="Primary.TButton").grid(
             row=5, column=1, sticky="e", padx=(0, 24), pady=(0, 24))
+
+    def touch_feel(self) -> None:
+        if self._busy or self._closing:
+            return
+        session = self._new_profile_session()
+        source = profile_to_dict(self.profile)
+        dialog = tk.Toplevel(self.root)
+        dialog.title("触控手感")
+        dialog.transient(self.root)
+        dialog.resizable(False, False)
+        dialog.grab_set()
+        style_window(dialog)
+        ttk.Label(dialog, text="触控手感", style="Heading.TLabel").grid(
+            row=0, column=0, columnspan=2, padx=24, pady=18, sticky="w")
+        selected = tk.StringVar(value=next((name for name, preset in MOTION_PRESETS.items()
+                                           if preset.to_dict() == source['touch_motion']), "自定义"))
+        combo = ttk.Combobox(dialog, textvariable=selected,
+                             values=(*MOTION_PRESETS, "自定义"), state="readonly")
+        combo.grid(row=1, column=0, columnspan=2, padx=24, pady=8, sticky="ew")
+        fields = {}
+        labels = {'tap_ms': '点按持续时间（毫秒）', 'joystick_ms': '摇杆过渡（毫秒）',
+                  'look_lift_ms': '视角碰边抬指间隔（毫秒）', 'look_idle_ms': '视角静止抬指等待（毫秒）'}
+        for row, (name, value) in enumerate(source['touch_motion'].items(), 2):
+            ttk.Label(dialog, text=labels[name]).grid(row=row, column=0, padx=24, pady=7, sticky="w")
+            fields[name] = tk.StringVar(value=f'{value:g}')
+            ttk.Entry(dialog, textvariable=fields[name], width=16).grid(row=row, column=1, padx=24, pady=7)
+        def preset(_event):
+            if selected.get() in MOTION_PRESETS:
+                for name, value in MOTION_PRESETS[selected.get()].to_dict().items():
+                    fields[name].set(f'{value:g}')
+        combo.bind('<<ComboboxSelected>>', preset)
+        ttk.Label(dialog, text="0 关闭对应效果。平滑会增加过渡时间，优先响应可选「响应优先」。\n"
+                  "不改变鼠标灵敏度；按住类按键仍由你实际松开。保存后需重新开始捕获。",
+                  style="Caption.TLabel").grid(row=6, column=0, columnspan=2, padx=24, pady=16)
+        def commit():
+            if self._busy or self._closing:
+                return
+            try:
+                motion = TouchMotion.from_dict({name: float(value.get()) for name, value in fields.items()})
+                candidate = profile_to_dict(source)
+                candidate['touch_motion'] = motion.to_dict()
+                compile_profile(candidate)
+            except (ValueError, TypeError) as exc:
+                messagebox.showerror("参数无效", str(exc), parent=dialog)
+                return
+            if not self._profile_session_current(session):
+                messagebox.showerror("方案已变化", "请重新打开触控手感后保存", parent=dialog)
+                return
+            def operation():
+                self.mapper.stop_hooks()
+                return self._profile_sessions.save(session, candidate)
+            def completed(saved):
+                self._apply_profile_session(session, saved, "触控手感已保存，请重新开始捕获")
+            dialog.destroy()
+            self._run_io(operation, completed)
+        ttk.Button(dialog, text="取消", command=dialog.destroy).grid(row=7, column=0, padx=24, pady=18)
+        ttk.Button(dialog, text="保存并应用", command=commit, style="Primary.TButton").grid(
+            row=7, column=1, padx=24, pady=18)
 
     def desktop_sensitivity(self) -> None:
         if self._busy or self._closing:
@@ -2260,10 +2422,9 @@ class App:
             candidate = profile_to_dict(source)
             candidate["mouse"] = alignment.apply_to(candidate["mouse"])
             compile_profile(candidate)
-            from profile_store import save_profile
             def operation():
                 self.mapper.stop_hooks()
-                return save_profile(session[0], candidate)
+                return self._profile_sessions.save(session, candidate)
             def completed(saved):
                 self._apply_profile_session(
                     session, saved,
@@ -2292,7 +2453,11 @@ class App:
                     session, profile,
                     f"键位已保存并重新加载：{session[0]}",
                 )
-            KeyEditor(self.root, source, session[0], png, on_save=saved)
+            def persist(candidate):
+                if self._closing or self._busy:
+                    raise ValueError("正在处理其他操作，请稍后保存")
+                return self._profile_sessions.save(session, candidate)
+            KeyEditor(self.root, source, session[0], png, on_save=saved, persist=persist)
         self._run_io(capture, completed)
 
     def _toggle_pick(self) -> None:

@@ -1,0 +1,68 @@
+{
+  "cases": [
+    {
+      "move_rate_hz": 0,
+      "raw_reports": 1000,
+      "duration_seconds": 0.9991799999988871,
+      "socket_writes": 995,
+      "coalesced": 5,
+      "latest_position": [
+        0.5999,
+        0.5
+      ],
+      "timing": {
+        "samples": 512,
+        "queue_p95_ms": 0.0,
+        "send_p95_ms": 0.0
+      }
+    },
+    {
+      "move_rate_hz": 240,
+      "raw_reports": 1000,
+      "duration_seconds": 0.9993935999955283,
+      "socket_writes": 66,
+      "coalesced": 934,
+      "latest_position": [
+        0.5999,
+        0.5
+      ],
+      "timing": {
+        "samples": 67,
+        "queue_p95_ms": 16.00000000325963,
+        "send_p95_ms": 0.0
+      }
+    },
+    {
+      "move_rate_hz": 120,
+      "raw_reports": 1000,
+      "duration_seconds": 0.9999126999973669,
+      "socket_writes": 66,
+      "coalesced": 934,
+      "latest_position": [
+        0.5999,
+        0.5
+      ],
+      "timing": {
+        "samples": 67,
+        "queue_p95_ms": 16.00000000325963,
+        "send_p95_ms": 0.0
+      }
+    },
+    {
+      "boundary_path": "before",
+      "socket_writes": 600,
+      "bytes": 19200,
+      "sent_events": 600
+    },
+    {
+      "boundary_path": "after",
+      "socket_writes": 100,
+      "bytes": 19200,
+      "sent_events": 600
+    }
+  ],
+  "limitations": [
+    "Synthetic timed 1000 Hz producer and in-memory socket, no Android or hardware latency measured.",
+    "Queue timing includes intentional MOVE pacing; key/lifecycle barriers bypass pacing."
+  ]
+}

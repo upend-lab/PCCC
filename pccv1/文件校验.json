@@ -4857,7 +4857,7 @@
   {
     "file": "_internal/base_library.zip",
     "bytes": 1334069,
-    "sha256": "b0e46e5f48262b8e65f9275483234c2398c8ed6ecf56c9d1c0d3f91e3e78a466"
+    "sha256": "40de1ddc37837c01d0d4f1059cd5ab0755c08f0ccc0e6dcab04479e1dba9ca6f"
   },
   {
     "file": "_internal/ffi.dll",
@@ -4991,8 +4991,8 @@
   },
   {
     "file": "pccv1.exe",
-    "bytes": 2820822,
-    "sha256": "3269399847792148a4d78e4b727662d67e89226bb7e4a3d8fbd7dd0b7afe0e42"
+    "bytes": 2834348,
+    "sha256": "4cee03222d0447dcac4b04faa6d27c2a19d73865abc8745df2cf4328fb0569a9"
   },
   {
     "file": "profiles/default.json",
@@ -5065,14 +5065,24 @@
     "sha256": "23d223e4a4ca4747927b6c027b1b1752cdd74667aabd0acd6f44a51beaf3c828"
   },
   {
+    "file": "user-data/controller.log",
+    "bytes": 10821,
+    "sha256": "d519d4c851188bb0d8b650b5ddfb223e77fd066e841380bbb68580e060a78d34"
+  },
+  {
     "file": "user-data/profiles/default.json",
     "bytes": 4533,
     "sha256": "1c867dabf3efd18798f9b40075307875dae5e086c15e0feb404b758d206c78bc"
   },
   {
     "file": "user-data/settings.json",
-    "bytes": 129,
-    "sha256": "4e1d288e9d2a9dd59ce6ad030581e95a81721679dbcf1feae7d50cf07c04f52b"
+    "bytes": 131,
+    "sha256": "de2e2fa995100443e922b3be4d0f6241adaf9c5c2f9d37ec018f0ad2df589f61"
+  },
+  {
+    "file": "user-data/settings.json.bak",
+    "bytes": 131,
+    "sha256": "de2e2fa995100443e922b3be4d0f6241adaf9c5c2f9d37ec018f0ad2df589f61"
   },
   {
     "file": "使用说明.txt",

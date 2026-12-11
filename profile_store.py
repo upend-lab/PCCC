@@ -6,13 +6,31 @@ A .bak is the previous validated configuration; load never silently hides corrup
 from __future__ import annotations
 
 import json
+import hashlib
 import os
 import tempfile
+import threading
+import time
 from pathlib import Path
 from typing import Any
 from collections.abc import Mapping
 
 from mapping import compile_profile, profile_to_dict
+
+
+_WRITE_LOCK = threading.RLock()
+_ANY_REVISION = object()
+
+
+class ProfileConflictError(ValueError):
+    """An edit no longer owns the active session or the file it opened."""
+
+
+def profile_revision(path: Path | str) -> str | None:
+    try:
+        return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+    except FileNotFoundError:
+        return None
 
 
 def load_profile(path: Path | str) -> dict[str, Any]:
@@ -34,10 +52,20 @@ def _stage(path: Path, payload: bytes) -> Path:
         raise
 
 
-def atomic_write_json(path: Path | str, data: Any, *, validator=None) -> Any:
+def atomic_write_json(path: Path | str, data: Any, *, validator=None,
+                      recover_corrupt: bool = False) -> Any:
+    """Replace validated JSON atomically; optionally archive corrupt old bytes."""
+    # Serialize revision checks and writes made by this process.
+    with _WRITE_LOCK:
+        return _atomic_write_json(path, data, validator=validator,
+                                  recover_corrupt=recover_corrupt)
+
+
+def _atomic_write_json(path: Path | str, data: Any, *, validator=None,
+                       recover_corrupt: bool = False) -> Any:
     """Atomically save JSON with a previous-valid-file backup.
 
-    validator is optional; profile saves supply compile_profile, settings do not.
+    Corrupt-file recovery is opt-in; strict profile saves keep the original.
     """
     path = Path(path)
     payload = (json.dumps(data, ensure_ascii=False, indent=2, allow_nan=False) + "\n").encode("utf-8")
@@ -53,10 +81,18 @@ def atomic_write_json(path: Path | str, data: Any, *, validator=None) -> Any:
             validator(staged_data)
         if path.exists():
             old_payload = path.read_bytes()
-            old_data = json.loads(old_payload.decode("utf-8"))
-            if validator:
-                validator(old_data)
-            backup = path.with_name(path.name + ".bak")
+            try:
+                old_data = json.loads(old_payload.decode("utf-8"))
+                if validator:
+                    validator(old_data)
+            except ValueError:
+                if not recover_corrupt:
+                    raise
+                # Preserve the exact broken bytes without overwriting the last
+                # valid .bak. Failure to archive must prevent replacement.
+                backup = path.with_name(f"{path.name}.corrupt-{time.time_ns()}")
+            else:
+                backup = path.with_name(path.name + ".bak")
             backup_stage = _stage(backup, old_payload)
             os.replace(backup_stage, backup)
             backup_stage = None
@@ -77,7 +113,11 @@ def atomic_write_json(path: Path | str, data: Any, *, validator=None) -> Any:
                 temporary.unlink(missing_ok=True)
 
 
-def save_profile(path: Path | str, profile: Mapping[str, Any]) -> dict[str, Any]:
+def save_profile(path: Path | str, profile: Mapping[str, Any], *,
+                 expected_revision=_ANY_REVISION) -> dict[str, Any]:
     """Validate/migrate first; preserve the target through any pre-replace error."""
     compiled = profile_to_dict(compile_profile(profile))
-    return atomic_write_json(path, compiled, validator=compile_profile)
+    with _WRITE_LOCK:
+        if expected_revision is not _ANY_REVISION and profile_revision(path) != expected_revision:
+            raise ProfileConflictError("配置文件已被其他编辑修改，请重新打开后编辑，避免覆盖新内容")
+        return atomic_write_json(path, compiled, validator=compile_profile)

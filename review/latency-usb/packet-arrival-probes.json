@@ -1,0 +1,53 @@
+{
+  "cases": [
+    {
+      "case": "native32",
+      "size": [
+        2336,
+        1080
+      ],
+      "samples": 300,
+      "first_pts_us": 6288820386,
+      "host_minus_pts_ms_median": 52834210.44065,
+      "host_minus_pts_ms_p95": 52834226.74519999
+    },
+    {
+      "case": "1280-standard",
+      "size": [
+        1280,
+        592
+      ],
+      "samples": 291,
+      "first_pts_us": 6295345183,
+      "host_minus_pts_ms_median": 52834208.8797,
+      "host_minus_pts_ms_p95": 52834216.2981
+    },
+    {
+      "case": "1280-realtime",
+      "size": [
+        1280,
+        592
+      ],
+      "samples": 296,
+      "first_pts_us": 6301817378,
+      "host_minus_pts_ms_median": 52834207.50035,
+      "host_minus_pts_ms_p95": 52834216.1546
+    },
+    {
+      "case": "native32-repeat",
+      "size": [
+        2336,
+        1080
+      ],
+      "samples": 300,
+      "first_pts_us": 6308313465,
+      "host_minus_pts_ms_median": 52834210.1856,
+      "host_minus_pts_ms_p95": 52834232.1557
+    }
+  ],
+  "limitations": [
+    "host_minus_pts_ms is an arbitrary host/device clock offset plus capture-to-packet-arrival delay, not an absolute latency.",
+    "Only differences across interleaved runs on the same device are comparable, subject to clock drift and scene load.",
+    "No decoding, PC display or touch injection is measured; no video contents are retained."
+  ]
+}

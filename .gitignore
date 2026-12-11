@@ -1,0 +1,16 @@
+﻿__pycache__/
+*.py[cod]
+.venv/
+venv/
+.build/
+.build-venv/
+.adb-tmp/
+build/
+dist/
+user-data/
+*.log
+.env
+.env.*
+!.env.example
+pccv1/
+pccv1.zip

@@ -11,7 +11,7 @@ from typing import Any
 from PIL import Image, ImageTk
 
 from mapping import ProfileError, compile_profile, normalize_key, profile_to_dict
-from profile_store import save_profile
+from profile_store import profile_revision, save_profile
 from ui_theme import C, style_window
 
 MARK_RADIUS = 11
@@ -312,13 +312,16 @@ class AddKeyDialog(tk.Toplevel):
 
 
 class KeyEditor(tk.Toplevel):
-    def __init__(self, master, profile: dict[str, Any], profile_path: Path, png_bytes: bytes, on_save=None):
+    def __init__(self, master, profile: dict[str, Any], profile_path: Path, png_bytes: bytes,
+                 on_save=None, persist=None):
         super().__init__(master)
         self.title(f"按键位置编辑器 - {profile_path.name}")
         style_window(self)
         self.profile = profile_to_dict(compile_profile(profile))
         self.profile_path = profile_path
         self.on_save = on_save
+        self.persist = persist
+        self._revision = profile_revision(profile_path)
         self.history = EditHistory()
         self.image = Image.open(io.BytesIO(png_bytes)).convert("RGB")
         self.img_w, self.img_h = self.image.size
@@ -676,6 +679,7 @@ class KeyEditor(tk.Toplevel):
             row, column = index % rows + 2, (index // rows) * 2
             label = {"jitter": "微动幅度（归一化，0 关闭）",
                      "jitter_hz": "微动变化速度（1～60，越高越快）",
+                     "tap_ms": "点按持续毫秒（0 即时；仅 tap 生效）",
                      "radius_modifier": "按住变更摇杆半径（true/false）",
                      "radius_key": "半径修饰键（如 LSHIFT）",
                      "radius_scale": "按住时半径倍率（如 1.8）",
@@ -815,7 +819,8 @@ class KeyEditor(tk.Toplevel):
             walk = self.profile["joystick_options"].get("walk_modifier", {})
             values.update(walk_modifier=str(bool(walk)).lower(), walk_key=walk.get("key", "RSHIFT"), walk_scale=walk.get("scale", .4))
         else:
-            values.update(kind=binding["kind"], jitter=binding.get("jitter", 0), jitter_hz=binding.get("jitter_hz", 8))
+            values.update(kind=binding["kind"], jitter=binding.get("jitter", 0), jitter_hz=binding.get("jitter_hz", 8),
+                          tap_ms=binding.get('tap_ms', self.profile['touch_motion']['tap_ms']))
         def apply(data):
             if binding["kind"] == "joystick":
                 self.profile = with_joystick_geometry(self.profile, float(data["x"]), float(data["y"]), float(data["radius_x"]), float(data["radius_y"]))
@@ -849,7 +854,8 @@ class KeyEditor(tk.Toplevel):
                     self.profile["joystick_options"].pop("walk_modifier", None)
             else:
                 move_binding(self.profile, key, float(data["x"]), float(data["y"]))
-                self.profile["bindings"][key].update(kind=data["kind"], jitter=float(data["jitter"]), jitter_hz=float(data["jitter_hz"]))
+                self.profile["bindings"][key].update(kind=data["kind"], jitter=float(data["jitter"]), jitter_hz=float(data["jitter_hz"]),
+                                                     tap_ms=float(data['tap_ms']))
         self._form(f"{key} 属性（归一化坐标/半径）", values, apply)
 
     def mouse_properties(self):
@@ -869,7 +875,10 @@ class KeyEditor(tk.Toplevel):
 
     def save(self):
         try:
-            saved = save_profile(self.profile_path, self.profile)
+            if self.persist is not None:
+                saved = self.persist(self.profile)
+            else:
+                saved = save_profile(self.profile_path, self.profile, expected_revision=self._revision)
         except (ProfileError, ValueError, TypeError, OSError) as exc:
             messagebox.showerror("保存失败", str(exc), parent=self)
             return

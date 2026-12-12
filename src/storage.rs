@@ -1,0 +1,52 @@
+use std::{env,fs,io::Write,path::{Path,PathBuf},sync::{Mutex,OnceLock},time::{SystemTime,UNIX_EPOCH}};
+use anyhow::{Context,Result,anyhow,ensure};
+use serde_json::{Value,json};
+use sha2::{Digest,Sha256};
+use crate::{profile::Profile,video::VideoSettings};
+
+static WRITE_LOCK:Mutex<()>=Mutex::new(());
+pub fn revision(path:&Path)->Result<Option<String>>{match fs::read(path){Ok(bytes)=>Ok(Some(format!("{:x}",Sha256::digest(bytes)))),Err(e)if e.kind()==std::io::ErrorKind::NotFound=>Ok(None),Err(e)=>Err(e.into())}}
+fn stage(path:&Path,payload:&[u8])->Result<tempfile::NamedTempFile>{let mut file=tempfile::Builder::new().prefix(&format!(".{}.",path.file_name().unwrap_or_default().to_string_lossy())).suffix(".tmp").tempfile_in(path.parent().unwrap_or(Path::new(".")))?;file.write_all(payload)?;file.flush()?;file.as_file().sync_all()?;Ok(file)}
+fn write_unlocked(path:&Path,value:&Value,validator:&dyn Fn(&Value)->Result<()>,recover:bool)->Result<()> {
+    validator(value)?;Profile::assert_finite(value)?;let mut payload=serde_json::to_vec_pretty(value)?;payload.push(b'\n');let parent=path.parent().unwrap_or(Path::new("."));fs::create_dir_all(parent)?;
+    let file=stage(path,&payload)?;let staged:Value=serde_json::from_slice(&fs::read(file.path())?)?;validator(&staged)?;
+    if path.exists(){let old=fs::read(path)?;let validation=serde_json::from_slice::<Value>(&old).map_err(anyhow::Error::from).and_then(|v|validator(&v));
+        let backup=if let Err(error)=validation{if !recover{return Err(error)}path.with_file_name(format!("{}.corrupt-{}",path.file_name().unwrap_or_default().to_string_lossy(),SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos()))}else{path.with_file_name(format!("{}.bak",path.file_name().unwrap_or_default().to_string_lossy()))};
+        stage(&backup,&old)?.persist(&backup).map_err(|e|e.error)?;
+    }
+    file.persist(path).map_err(|e|e.error)?;Ok(())
+}
+pub fn atomic_write_json(path:&Path,value:&Value,validator:impl Fn(&Value)->Result<()>,recover:bool)->Result<()>{let _guard=WRITE_LOCK.lock().map_err(|_|anyhow!("配置写入锁异常"))?;write_unlocked(path,value,&validator,recover)}
+pub fn save_profile(path:&Path,profile:&Profile,expected:Option<&Option<String>>)->Result<()> {
+    let _guard=WRITE_LOCK.lock().map_err(|_|anyhow!("配置写入锁异常"))?;
+    if let Some(expected)=expected{ensure!(&revision(path)?==expected,"配置文件已被其他编辑修改，请重新打开后编辑，避免覆盖新内容");}
+    write_unlocked(path,&profile.value,&|v|Profile::compile(v.clone()).map(|_|()),false)
+}
+pub fn validate_settings(value:&Value)->Result<()> {ensure!(value.is_object(),"设置必须是 JSON 对象");ensure!(value.get("serial").is_none_or(|v|v.is_null()||v.is_string()),"设备序列号必须是字符串");let video:VideoSettings=serde_json::from_value(value.get("video").cloned().unwrap_or(json!({})))?;video.validate()}
+pub struct SettingsStore {pub path:PathBuf,values:Mutex<Value>}
+impl SettingsStore {
+    pub fn new(path:PathBuf)->Self{Self{path,values:Mutex::new(json!({}))}}
+    pub fn load(&self)->Result<Value>{let value=if self.path.exists(){serde_json::from_slice(&fs::read(&self.path)?)?}else{json!({})};validate_settings(&value)?;*self.values.lock().map_err(|_|anyhow!("设置锁异常"))?=value.clone();Ok(value)}
+    pub fn update(&self,changes:Value)->Result<()> {let mut current=self.values.lock().map_err(|_|anyhow!("设置锁异常"))?;let mut next=current.clone();for (key,value) in changes.as_object().context("设置更新须为对象")?{next[key]=value.clone();}atomic_write_json(&self.path,&next,validate_settings,true)?;*current=next;Ok(())}
+}
+#[derive(Clone,Debug)]
+pub struct ProfileSession {pub path:PathBuf,pub generation:u64,pub sequence:u64,pub revision:Option<String>}
+struct SessionState {path:PathBuf,generation:u64,sequence:u64}
+pub struct ProfileSessions {state:Mutex<SessionState>}
+fn absolute(path:&Path)->Result<PathBuf>{Ok(if path.is_absolute(){path.to_path_buf()}else{env::current_dir()?.join(path)})}
+impl ProfileSessions {
+    pub fn new(path:&Path)->Result<Self>{Ok(Self{state:Mutex::new(SessionState{path:absolute(path)?,generation:0,sequence:0})})}
+    pub fn activate(&self,path:&Path)->Result<()> {let mut s=self.state.lock().map_err(|_|anyhow!("配置会话锁异常"))?;s.path=absolute(path)?;s.generation+=1;s.sequence+=1;Ok(())}
+    pub fn begin(&self)->Result<ProfileSession>{let mut s=self.state.lock().map_err(|_|anyhow!("配置会话锁异常"))?;let revision=revision(&s.path)?;s.sequence+=1;Ok(ProfileSession{path:s.path.clone(),generation:s.generation,sequence:s.sequence,revision})}
+    pub fn current(&self,session:&ProfileSession)->bool{self.state.lock().is_ok_and(|s|s.path==session.path&&s.generation==session.generation&&s.sequence==session.sequence)}
+    pub fn save(&self,session:&ProfileSession,profile:&Profile)->Result<()> {let s=self.state.lock().map_err(|_|anyhow!("配置会话锁异常"))?;ensure!(s.path==session.path&&s.generation==session.generation&&s.sequence==session.sequence,"方案或编辑窗口已变化，请重新打开编辑器后保存");save_profile(&session.path,profile,Some(&session.revision))}
+}
+pub fn app_dir()->PathBuf {static ROOT:OnceLock<PathBuf>=OnceLock::new();ROOT.get_or_init(||{let exe=env::current_exe().ok().and_then(|p|p.parent().map(Path::to_path_buf));if let Some(exe)=exe{if exe.join("tools").is_dir()&&exe.join("profiles").is_dir(){return exe}}PathBuf::from(env!("CARGO_MANIFEST_DIR"))}).clone()}
+fn check_writable(path:&Path)->Result<()> {fs::create_dir_all(path)?;let mut file=tempfile::Builder::new().prefix(".pccv1-write-").tempfile_in(path)?;file.write_all(b"pccv1")?;file.flush()?;Ok(())}
+pub fn prepare_data_dir(app:&Path,packaged:bool)->Result<PathBuf>{
+    let candidates=if let Some(path)=env::var_os("USBMAPPER_DATA_DIR").filter(|v|!v.is_empty()){let s=path.to_string_lossy();let path=if let Some(rest)=s.strip_prefix("~\\").or_else(||s.strip_prefix("~/")){PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join(rest)}else{PathBuf::from(path)};vec![path]}else if packaged{let local=env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(||PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join("AppData/Local"));let mut p=vec![local.join("pccv1"),app.join("user-data")];if let Some(roaming)=env::var_os("APPDATA"){p.push(PathBuf::from(roaming).join("pccv1"));}p}else{vec![app.join("user-data")]};
+    let mut failures=vec![];let mut seen=std::collections::BTreeSet::new();
+    for candidate in candidates{let candidate=absolute(&candidate)?;if !seen.insert(candidate.clone()){continue}let check=[candidate.clone(),candidate.join("profiles"),candidate.join("adb-tmp")].iter().try_for_each(|p|check_writable(p));match check{Ok(())=>return Ok(candidate),Err(e)=>failures.push(format!("{}: {e:#}",candidate.display()))}}
+    anyhow::bail!("应用数据目录写入失败。请将程序解压到可写目录，或设置 USBMAPPER_DATA_DIR。\n{}",failures.join("\n"))
+}
+pub fn seed_data(app:&Path,data:&Path)->Result<()> {let bundled=app.join("user-data");if absolute(&bundled)?==absolute(data)?{return Ok(())}let settings=bundled.join("settings.json");if settings.is_file()&&!data.join("settings.json").exists(){fs::copy(settings,data.join("settings.json"))?;}let profiles=bundled.join("profiles");if profiles.is_dir(){for entry in fs::read_dir(profiles)?{let path=entry?.path();if path.extension().is_some_and(|e|e=="json")&&!path.file_name().unwrap_or_default().to_string_lossy().contains(".before-"){let target=data.join("profiles").join(path.file_name().unwrap());if !target.exists(){fs::copy(path,target)?;}}}}Ok(())}

@@ -1,0 +1,89 @@
+[
+  {
+    "case": "native32",
+    "arguments": [
+      "--video-bit-rate=32M",
+      "--video-buffer=0"
+    ],
+    "exit_code": 0,
+    "wall_seconds": 8.901671999999962,
+    "fps_samples": [
+      64,
+      61,
+      60,
+      59,
+      60
+    ],
+    "important_logs": [
+      "INFO: Renderer: direct3d",
+      "[server] DEBUG: Using video encoder: 'OMX.qcom.video.encoder.avc'",
+      "INFO: Texture: 2336x1080",
+      "INFO: 64 fps (+8 frames skipped)",
+      "INFO: 61 fps",
+      "INFO: 60 fps",
+      "INFO: 59 fps",
+      "INFO: 60 fps",
+      "WARN: Killing the server..."
+    ]
+  },
+  {
+    "case": "1280-standard",
+    "arguments": [
+      "--max-size=1280",
+      "--max-fps=60",
+      "--video-bit-rate=12M",
+      "--video-buffer=0"
+    ],
+    "exit_code": 0,
+    "wall_seconds": 7.58076379999693,
+    "fps_samples": [
+      58,
+      59,
+      57,
+      60,
+      59
+    ],
+    "important_logs": [
+      "[server] DEBUG: Using video encoder: 'OMX.qcom.video.encoder.avc'",
+      "INFO: Renderer: direct3d",
+      "INFO: Texture: 1280x592",
+      "INFO: 58 fps (+9 frames skipped)",
+      "INFO: 59 fps",
+      "INFO: 57 fps",
+      "INFO: 60 fps",
+      "INFO: 59 fps",
+      "WARN: Killing the server..."
+    ]
+  },
+  {
+    "case": "1280-realtime",
+    "arguments": [
+      "--max-size=1280",
+      "--max-fps=60",
+      "--video-bit-rate=12M",
+      "--video-buffer=0",
+      "--video-codec-options=max-bframes=0,latency=0,priority=0",
+      "--no-mipmaps"
+    ],
+    "exit_code": 0,
+    "wall_seconds": 7.533518500000355,
+    "fps_samples": [
+      59,
+      56,
+      61,
+      59,
+      57
+    ],
+    "important_logs": [
+      "[server] DEBUG: Using video encoder: 'OMX.qcom.video.encoder.avc'",
+      "INFO: Renderer: direct3d",
+      "INFO: Texture: 1280x592",
+      "INFO: 59 fps (+9 frames skipped)",
+      "INFO: 56 fps",
+      "INFO: 61 fps",
+      "INFO: 59 fps",
+      "INFO: 57 fps",
+      "WARN: Killing the server..."
+    ]
+  }
+]

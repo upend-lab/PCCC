@@ -1,0 +1,9 @@
+{
+  "serial": "6ee84d80",
+  "video": {
+    "max_size": 0,
+    "max_fps": 0,
+    "bitrate_mbps": 32,
+    "low_latency": true
+  }
+}

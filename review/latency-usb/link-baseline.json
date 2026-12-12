@@ -1,0 +1,25 @@
+{
+  "adb_persistent_shell_echo_rtt_ms": {
+    "samples": 40,
+    "median": 2.0308499988459516,
+    "p95": 4.310299998905975,
+    "min": 1.1702999981935136,
+    "max": 5.197900005441625
+  },
+  "adb_bulk_receive": {
+    "bytes": 16777216,
+    "seconds": 0.937946700003522,
+    "MiB_per_second": 17.058538614123723
+  },
+  "usb": {
+    "vid": "18d1",
+    "pid": "4ee7",
+    "bcdUSB": "0200",
+    "speed_code": 3,
+    "negotiated": "USB 2.0 High-Speed 480 Mbps"
+  },
+  "limitations": [
+    "RTT includes a persistent Android cat process; it is not scrcpy touch consumption or input-to-photon latency.",
+    "Bulk read is sequential zeros through ADB, not video or cable line rate."
+  ]
+}

@@ -1,0 +1,133 @@
+use std::collections::{BTreeMap, BTreeSet};
+use anyhow::{Context, Result, bail, ensure};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use crate::{motion::TouchMotion, sensitivity::DesktopAlignment};
+
+pub const SCHEMA:&str="pc-controller.profile";
+pub const RESERVED:&[&str]=&["ESC","F12","INSERT","DELETE","CTRL","ALT","LCTRL","RCTRL","LALT","RALT"];
+pub fn normalize_key(name:&str)->Result<String>{
+    let key=name.trim().to_uppercase();
+    let key=match key.as_str(){"RETURN"=>"ENTER","ESCAPE"=>"ESC","CONTROL"=>"CTRL","SHIFT_L"=>"LSHIFT","SHIFT_R"=>"RSHIFT","CONTROL_L"=>"LCTRL","CONTROL_R"=>"RCTRL","ALT_L"=>"LALT","ALT_R"=>"RALT","PRIOR"=>"PAGEUP","NEXT"=>"PAGEDOWN","CAPS_LOCK"|"CAPITAL"=>"CAPSLOCK",_=>&key}.to_owned();
+    let single=key.len()==1&&key.bytes().all(|c|c.is_ascii_uppercase()||c.is_ascii_digit());
+    let function=key.strip_prefix('F').and_then(|n|n.parse::<u8>().ok()).is_some_and(|n|(1..=24).contains(&n)&&key==format!("F{n}"));
+    ensure!(single||function||["BACKSPACE","TAB","ENTER","SHIFT","CTRL","ALT","ESC","SPACE","PAGEUP","PAGEDOWN","END","HOME","LEFT","UP","RIGHT","DOWN","INSERT","DELETE","LSHIFT","RSHIFT","LCTRL","RCTRL","LALT","RALT","MOUSE_LEFT","MOUSE_RIGHT","MOUSE_MIDDLE","MOUSE_4","MOUSE_5","CAPSLOCK","MOUSE_WHEEL_UP","MOUSE_WHEEL_DOWN"].contains(&key.as_str()),"未知键名：{name}");
+    Ok(key)
+}
+pub fn generic_key(key:&str)->Option<&'static str>{match key{"LSHIFT"|"RSHIFT"=>Some("SHIFT"),"LCTRL"|"RCTRL"=>Some("CTRL"),"LALT"|"RALT"=>Some("ALT"),_=>None}}
+pub fn conflicts(a:&str,b:&str)->bool{a==b||generic_key(a)==Some(b)||generic_key(b)==Some(a)}
+fn number(value:Option<&Value>,name:&str,min:f64,max:f64)->Result<f64>{let value=value.and_then(Value::as_f64).with_context(||format!("{name} 必须是有限数字"))?;ensure!(value.is_finite()&&(min..=max).contains(&value),"{name} 必须位于 {min}..{max}");Ok(value)}
+fn pair(value:&Value,name:&str)->Result<[f64;2]>{let values=value.as_array().filter(|v|v.len()==2).with_context(||format!("{name} 必须是 [x,y]"))?;Ok([number(values.first(),name,0.,1.)?,number(values.get(1),name,0.,1.)?])}
+fn object(value:&Value,name:&str)->Result<Map<String,Value>>{value.as_object().cloned().with_context(||format!("{name} 必须是对象"))}
+fn value_key(value:Option<&Value>,default:&str)->Result<String>{match value{Some(v)=>normalize_key(v.as_str().context("键名必须是字符串")?),None=>normalize_key(default)}}
+fn default_kind()->String{"tap".into()}
+fn default_hz()->f64{8.}
+#[derive(Clone,Debug,Deserialize,Serialize)]
+pub struct Binding {
+    #[serde(default="default_kind")] pub kind:String,
+    pub x:f64,pub y:f64,
+    #[serde(default)]pub to_x:f64,#[serde(default)]pub to_y:f64,
+    #[serde(default)]pub jitter:f64,#[serde(default="default_hz")]pub jitter_hz:f64,
+    #[serde(default)]pub tap_ms:Option<f64>,
+}
+impl Binding {pub fn position(&self)->[f64;2]{[self.x,self.y]}}
+#[derive(Clone,Debug,Deserialize)]
+#[serde(default)]
+pub struct Mouse {
+    pub origin:[f64;2],pub bounds:[f64;4],pub sensitivity:f64,
+    pub sensitivity_x:Option<f64>,pub sensitivity_y:Option<f64>,
+    pub look:bool,pub look_lock:bool,pub pointer_click:bool,pub invert_x:bool,pub invert_y:bool,pub edge_margin:f64,
+}
+impl Default for Mouse {fn default()->Self{Self{origin:[0.5,0.45],bounds:[0.04,0.12,0.96,0.88],sensitivity:0.0003,sensitivity_x:None,sensitivity_y:None,look:true,look_lock:true,pointer_click:false,invert_x:false,invert_y:false,edge_margin:0.}}}
+#[derive(Clone,Debug,Deserialize)]
+pub struct Sprint {pub key:String,pub delay:f64,pub extra_y:f64,pub ramp:f64,pub forward_full:bool}
+#[derive(Clone,Debug,Deserialize)]
+pub struct Modifier {pub key:String,pub scale:f64}
+#[derive(Clone,Debug,Default,Deserialize)]
+pub struct JoystickOptions {pub opposite:String, pub auto_sprint:Option<Sprint>,pub radius_modifier:Option<Modifier>,pub walk_modifier:Option<Modifier>}
+#[derive(Clone,Debug)]
+pub struct Profile {pub value:Value,pub bindings:BTreeMap<String,Binding>,pub mouse:Mouse,pub options:JoystickOptions,pub motion:TouchMotion,pub toggle:String}
+impl Profile {
+    pub fn compile(value:Value)->Result<Self>{
+        let mut result=object(&value,"profile")?;
+        let version=result.get("version").cloned().unwrap_or(json!(0));
+        ensure!(version.as_u64().is_some_and(|n|n<=1),"不支持的配置 version：{version}");
+        ensure!(result.get("schema").is_none_or(|s|s==SCHEMA),"配置 schema 不匹配");
+        result.insert("schema".into(),SCHEMA.into());result.insert("version".into(),1.into());
+        let raw_motion=result.get("touch_motion").cloned().unwrap_or(json!({}));ensure!(raw_motion.is_object(),"touch_motion 参数须为对象");
+        let motion:TouchMotion=serde_json::from_value(raw_motion)?;let motion=motion.validate()?;
+        result.insert("touch_motion".into(),serde_json::to_value(motion)?);
+        ensure!(result.get("name").is_none_or(Value::is_string),"name 必须是字符串");
+        ensure!(result.get("screen").is_none_or(Value::is_object),"screen 必须是对象");
+        let mut bindings=Map::new();
+        for (key,binding) in object(result.get("bindings").unwrap_or(&json!({})),"bindings")? {let key=normalize_key(&key)?;ensure!(!bindings.contains_key(&key),"重复键名：{key}");bindings.insert(key,binding);}
+        if let Some(group)=result.remove("joystick").filter(|g|!g.is_null()) {
+            let group=object(&group,"joystick")?;let keys=object(group.get("keys").context("joystick 缺少 keys")?,"joystick.keys")?;
+            let [cx,cy]=pair(group.get("center").context("joystick 缺少 center")?,"joystick.center")?;
+            let [rx,ry]=pair(group.get("radius").context("joystick 缺少 radius")?,"joystick.radius")?;ensure!(rx>0.&&ry>0.,"joystick.radius 必须是正数");
+            let mut directions=BTreeSet::new();
+            for (direction,vx,vy) in [("up",0.,-1.),("left",-1.,0.),("down",0.,1.),("right",1.,0.)] {
+                let key=normalize_key(keys.get(direction).and_then(Value::as_str).with_context(||format!("joystick.keys 缺少 {direction}"))?)?;
+                ensure!(directions.insert(key.clone())&&!bindings.contains_key(&key),"joystick 与 bindings 键名冲突：{key}");
+                bindings.insert(key,json!({"kind":"joystick","x":cx,"y":cy,"to_x":cx+vx*rx,"to_y":cy+vy*ry}));
+            }
+            let mut options=object(result.get("joystick_options").unwrap_or(&json!({})),"joystick_options")?;
+            options.insert("opposite".into(),group.get("opposite").cloned().unwrap_or(json!("cancel")));result.insert("joystick_options".into(),options.into());
+        }
+        ensure!(!bindings.is_empty(),"profile 必须包含非空 bindings 或 joystick 对象");
+        let hotkeys=object(result.get("hotkeys").unwrap_or(&json!({})),"hotkeys")?;
+        ensure!(hotkeys.keys().all(|k|k=="finger_toggle"),"hotkeys 仅支持 finger_toggle");
+        let toggle=value_key(hotkeys.get("finger_toggle"),"F5")?;
+        ensure!(!RESERVED.contains(&toggle.as_str())&&!toggle.starts_with("MOUSE_"),"finger_toggle 必须使用非保留键盘按键");
+        result.insert("hotkeys".into(),json!({"finger_toggle":toggle}));
+        let mut center:Option<[f64;2]>=None;
+        for (key,binding) in &mut bindings {
+            ensure!(!RESERVED.contains(&key.as_str()),"{key} 是系统保留键；请使用 F4 等普通键");ensure!(!conflicts(key,&toggle),"{key} 与 finger_toggle 热键冲突");
+            let b=binding.as_object_mut().with_context(||format!("{key} 的绑定必须是对象"))?;
+            let kind=b.get("kind").and_then(Value::as_str).unwrap_or(if b.contains_key("kind"){""}else{"tap"}).to_owned();
+            ensure!(["tap","hold","joystick"].contains(&kind.as_str()),"{key} 的 kind 不支持");b.insert("kind".into(),kind.clone().into());
+            let x=number(b.get("x"),&format!("{key}.x"),0.,1.)?;let y=number(b.get("y"),&format!("{key}.y"),0.,1.)?;
+            if kind=="joystick" {let tx=number(b.get("to_x"),"to_x",0.,1.)?;let ty=number(b.get("to_y"),"to_y",0.,1.)?;ensure!([x,y]!=[tx,ty],"{key} 摇杆方向位移必须大于零");ensure!(center.is_none_or(|c|c==[x,y]),"摇杆方向中心不一致");center=Some([x,y]);}
+            for (field,min,max) in [("jitter",0.,0.2),("jitter_hz",1.,60.),("tap_ms",0.,250.)]{if b.contains_key(field){number(b.get(field),field,min,max)?;}}
+        }
+        let raw_options=object(result.get("joystick_options").unwrap_or(&json!({})),"joystick_options")?;
+        let opposite=raw_options.get("opposite").cloned().unwrap_or(json!("cancel"));ensure!(opposite=="cancel"||opposite=="last","joystick_options.opposite 必须是 cancel 或 last");
+        let mut options=json!({"opposite":opposite});
+        if let Some(sprint)=raw_options.get("auto_sprint").filter(|s|!s.is_null()) {
+            let sprint=object(sprint,"auto_sprint")?;let key=value_key(sprint.get("key"),"W")?;
+            let b=bindings.get(&key).context("自动奔跑键必须绑定向前的摇杆方向")?;
+            ensure!(b["kind"]=="joystick"&&b["to_y"].as_f64().unwrap_or(1.)<b["y"].as_f64().unwrap_or(0.),"自动奔跑键必须绑定向前的摇杆方向");
+            let full=sprint.get("forward_full").cloned().unwrap_or(json!(false));ensure!(full.is_boolean(),"auto_sprint.forward_full 必须是布尔值");
+            options["auto_sprint"]=json!({"key":key,"delay":number(sprint.get("delay").or(Some(&json!(2.))),"auto_sprint.delay",0.,30.)?,"extra_y":number(sprint.get("extra_y").or(Some(&json!(0.06))),"auto_sprint.extra_y",0.,0.5)?,"ramp":number(sprint.get("ramp").or(Some(&json!(0.15))),"auto_sprint.ramp",0.01,2.)?,"forward_full":full});
+        }
+        let mut modifier_keys:Vec<String>=vec![];
+        for (option,default,scale,max) in [("radius_modifier","LSHIFT",1.8,5.),("walk_modifier","RSHIFT",0.4,1.)] {
+            let Some(modifier)=raw_options.get(option).filter(|m|!m.is_null())else{continue};
+            let modifier=object(modifier,option)?;ensure!(center.is_some(),"{option} 配置中须有摇杆");let key=value_key(modifier.get("key"),default)?;
+            ensure!(!RESERVED.contains(&key.as_str())&&!key.starts_with("MOUSE_")&&!conflicts(&key,&toggle),"半径修饰键必须使用非保留键盘按键");
+            ensure!(!bindings.keys().chain(&modifier_keys).any(|other|conflicts(&key,other)),"半径修饰键与已有按键冲突");
+            options[option]=json!({"key":key,"scale":number(modifier.get("scale").or(Some(&json!(scale))),option,0.1,max)?});modifier_keys.push(key);
+        }
+        let mut mouse=object(result.get("mouse").unwrap_or(&json!({})),"mouse")?;
+        let [ox,oy]=pair(mouse.get("origin").unwrap_or(&json!([0.5,0.45])),"mouse.origin")?;
+        let bounds=mouse.get("bounds").cloned().unwrap_or(json!([0.04,0.12,0.96,0.88]));let bounds=bounds.as_array().filter(|b|b.len()==4).context("mouse.bounds 必须是 [left,top,right,bottom]")?;
+        let bounds:Vec<f64>=bounds.iter().map(|b|number(Some(b),"mouse.bounds",0.,1.)).collect::<Result<_>>()?;
+        let margin=number(mouse.get("edge_margin").or(Some(&json!(0.))),"mouse.edge_margin",0.,0.49)?;
+        ensure!(bounds[0]+margin<ox&&ox<bounds[2]-margin&&bounds[1]+margin<oy&&oy<bounds[3]-margin,"mouse.origin 必须严格位于有效 bounds 内部");
+        for name in ["sensitivity","sensitivity_x","sensitivity_y"]{if name=="sensitivity"||mouse.contains_key(name){number(mouse.get(name).or(Some(&json!(0.0003))),name,1e-12,1.)?;}}
+        for name in ["look","look_lock","pointer_click","invert_x","invert_y"]{ensure!(mouse.get(name).is_none_or(Value::is_boolean),"mouse.{name} 必须是布尔值");}
+        if mouse.contains_key("desktop_alignment") {match DesktopAlignment::active(&Value::Object(mouse.clone()))? {Some(a)=>{mouse.insert("desktop_alignment".into(),serde_json::to_value(a)?);},None=>{mouse.remove("desktop_alignment");}}}
+        mouse.insert("origin".into(),json!([ox,oy]));mouse.insert("bounds".into(),json!(bounds));
+        result.insert("bindings".into(),Value::Object(bindings));result.insert("joystick_options".into(),options);result.insert("mouse".into(),Value::Object(mouse));
+        let value=Value::Object(result);
+        let bindings=value["bindings"].as_object().unwrap().iter().map(|(key,binding)|{let mut typed=binding.clone();if typed["kind"]!="joystick" {let typed=typed.as_object_mut().unwrap();typed.remove("to_x");typed.remove("to_y");}Ok((key.clone(),serde_json::from_value(typed)?))}).collect::<Result<_>>()?;
+        Ok(Self{bindings,mouse:serde_json::from_value(value["mouse"].clone())?,options:serde_json::from_value(value["joystick_options"].clone())?,motion,toggle,value})
+    }
+    pub fn load(path:&std::path::Path)->Result<Self>{Self::compile(serde_json::from_slice(&std::fs::read(path).with_context(||format!("无法读取配置 {}",path.display()))?)?)}
+    pub fn resolve_key(&self,name:&str)->Option<String>{let name=normalize_key(name).ok()?;let found=|n:&str|self.bindings.contains_key(n)||self.options.radius_modifier.as_ref().is_some_and(|m|m.key==n)||self.options.walk_modifier.as_ref().is_some_and(|m|m.key==n);if found(&name){Some(name)}else{generic_key(&name).filter(|g|found(g)).map(str::to_owned)}}
+    pub fn name(&self)->&str{self.value["name"].as_str().unwrap_or("未命名方案")}
+    pub fn with_value(&self,operation:impl FnOnce(&mut Value))->Result<Self>{let mut value=self.value.clone();operation(&mut value);Self::compile(value)}
+    pub fn set_binding(&self,key:&str,binding:Value)->Result<Self>{let key=normalize_key(key)?;self.with_value(|v|{v["bindings"][&key]=binding;})}
+    pub fn remove_binding(&self,key:&str)->Result<Self>{let remove_group=self.bindings.get(key).is_some_and(|b|b.kind=="joystick");self.with_value(|v|{if let Some(bindings)=v["bindings"].as_object_mut(){if remove_group{bindings.retain(|_,b|b["kind"]!="joystick");v["joystick_options"]=json!({"opposite":self.options.opposite});}else{bindings.remove(key);}}})}
+    pub fn assert_finite(value:&Value)->Result<()> {match value{Value::Array(a)=>for v in a{Self::assert_finite(v)?},Value::Object(o)=>for v in o.values(){Self::assert_finite(v)?},Value::Number(n)=>if n.as_f64().is_none_or(|n|!n.is_finite()){bail!("配置包含无效数字")},_=>{}}Ok(())}
+}

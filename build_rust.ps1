@@ -1,0 +1,135 @@
+﻿param(
+    [switch]$SkipBuild,
+    [switch]$NoZip
+)
+
+$ErrorActionPreference = 'Stop'
+$ProjectRoot = $PSScriptRoot
+$BuildRoot = Join-Path $ProjectRoot '.build'
+$Output = Join-Path $ProjectRoot 'dist/pccv1-rust'
+$Archive = Join-Path $ProjectRoot 'dist/pccv1-rust.zip'
+$Runtime = Join-Path $ProjectRoot 'tools/scrcpy-win64-v3.3.3'
+$RuntimeFiles = @(
+    'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'scrcpy.exe', 'scrcpy-server',
+    'avcodec-61.dll', 'avformat-61.dll', 'avutil-59.dll', 'swresample-5.dll',
+    'SDL2.dll', 'libusb-1.0.dll', 'icon.png'
+)
+
+foreach ($Name in $RuntimeFiles) {
+    if (-not (Test-Path -LiteralPath (Join-Path $Runtime $Name) -PathType Leaf)) {
+        throw "Missing runtime file: $Name"
+    }
+}
+
+if (-not $SkipBuild) {
+    $Cargo = Get-Command cargo -ErrorAction SilentlyContinue
+    $CargoPath = if ($Cargo) { $Cargo.Source } else { Join-Path $env:USERPROFILE '.cargo/bin/cargo.exe' }
+    Push-Location $ProjectRoot
+    try {
+        & $CargoPath build --release --locked --target-dir (Join-Path $BuildRoot 'rust-target')
+        if ($LASTEXITCODE -ne 0) { throw "Cargo build failed: $LASTEXITCODE" }
+    } finally { Pop-Location }
+}
+
+$BuiltExe = Join-Path $BuildRoot 'rust-target/release/pccv1.exe'
+if (-not (Test-Path -LiteralPath $BuiltExe -PathType Leaf)) { throw "Missing Rust release: $BuiltExe" }
+New-Item -ItemType Directory -Path $Output -Force | Out-Null
+$Files = [System.Collections.Generic.List[string]]::new()
+
+function Add-ReleaseFile([string]$Source, [string]$Relative, [switch]$Preserve) {
+    $Destination = Join-Path $Output $Relative
+    New-Item -ItemType Directory -Path (Split-Path $Destination -Parent) -Force | Out-Null
+    if (-not $Preserve -or -not (Test-Path -LiteralPath $Destination)) {
+        Copy-Item -LiteralPath $Source -Destination $Destination -Force
+    }
+    $Files.Add($Relative.Replace('\', '/'))
+}
+
+Add-ReleaseFile $BuiltExe 'pccv1.exe'
+# Ship the Microsoft runtime imported by the default Rust MSVC target.
+$VsWhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
+$Crt = $null
+if (Test-Path -LiteralPath $VsWhere) {
+    $VsInstall = & $VsWhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if ($VsInstall) {
+        $Crt = Get-ChildItem -LiteralPath (Join-Path $VsInstall 'VC/Redist/MSVC') -Filter 'vcruntime140.dll' -Recurse -File |
+            Where-Object { $_.FullName -match '\\x64\\Microsoft\.VC\d+\.CRT\\vcruntime140\.dll$' } |
+            Sort-Object FullName -Descending | Select-Object -First 1
+    }
+}
+if (-not $Crt) { throw 'Missing x64 Microsoft Visual C++ redistributable vcruntime140.dll.' }
+Add-ReleaseFile $Crt.FullName 'vcruntime140.dll'
+foreach ($Name in $RuntimeFiles) {
+    Add-ReleaseFile (Join-Path $Runtime $Name) "tools/scrcpy-win64-v3.3.3/$Name"
+}
+foreach ($Profile in Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'profiles') -Filter '*.json' -File) {
+    Add-ReleaseFile $Profile.FullName "profiles/$($Profile.Name)" -Preserve
+}
+$UserProfiles = Join-Path $ProjectRoot 'user-data/profiles'
+if (Test-Path -LiteralPath $UserProfiles) {
+    foreach ($Profile in Get-ChildItem -LiteralPath $UserProfiles -Filter '*.json' -File) {
+        if ($Profile.Name -notlike '*.before-*') {
+            Add-ReleaseFile $Profile.FullName "user-data/profiles/$($Profile.Name)" -Preserve
+        }
+    }
+}
+$Settings = Join-Path $ProjectRoot 'user-data/settings.json'
+if (Test-Path -LiteralPath $Settings) { Add-ReleaseFile $Settings 'user-data/settings.json' -Preserve }
+Add-ReleaseFile (Join-Path $ProjectRoot '端游灵敏度对齐说明.md') '端游灵敏度对齐说明.md'
+
+$Readme = @'
+pccv1 · USB Mapper 键鼠控制台（Rust 1.0.0）
+
+运行环境：Windows 10/11 64 位，无需安装 Python 或 Rust。
+启动方式：解压后双击 pccv1.exe。请保留整个文件夹，tools 和 profiles 必须与 EXE 一起移动。
+
+1. 手机开启 USB 调试，通过 USB 数据线连接电脑，在手机上允许调试。
+2. 在控制台中选择设备并连接，启动画面镜像。
+3. 编辑键位、检查坐标，然后开启键鼠捕获。
+4. 按 F12 或 Ctrl+Alt+Q 释放键鼠。
+
+tools：ADB、scrcpy 3.3.3、服务端和配套 DLL。
+profiles：默认键位模板。
+user-data：打包时的初始键位和设置；首次启动自动迁移，已有用户配置不会被覆盖。
+用户数据优先保存到 %LOCALAPPDATA%\pccv1，失败时依次尝试程序旁 user-data、%APPDATA%\pccv1。
+可通过 USBMAPPER_DATA_DIR 指定可写的数据目录。
+文件校验.json：发布文件的 SHA-256 校验值。
+
+此版本使用 Rust 原生界面和控制逻辑，不包含 Python/Tk 运行时。
+'@
+Set-Content -LiteralPath (Join-Path $Output '使用说明.txt') -Value $Readme -Encoding UTF8
+$Files.Add('使用说明.txt')
+
+# Use an isolated data directory so verification never modifies the user's settings.
+$SmokeData = Join-Path $BuildRoot ('rust-package-smoke/' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $SmokeData -Force | Out-Null
+$OriginalData = [Environment]::GetEnvironmentVariable('USBMAPPER_DATA_DIR', 'Process')
+try {
+    $env:USBMAPPER_DATA_DIR = $SmokeData
+    $Process = Start-Process -FilePath (Join-Path $Output 'pccv1.exe') -ArgumentList '--diagnose' -WorkingDirectory $Output -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $SmokeData 'diagnose.stdout.txt') -RedirectStandardError (Join-Path $SmokeData 'diagnose.stderr.txt')
+    if (-not $Process.WaitForExit(30000)) { $Process.Kill(); throw 'Release diagnosis timed out.' }
+    if ($Process.ExitCode -ne 0) { throw "Release diagnosis failed: $($Process.ExitCode)" }
+} finally {
+    [Environment]::SetEnvironmentVariable('USBMAPPER_DATA_DIR', $OriginalData, 'Process')
+}
+
+$Manifest = @(foreach ($Relative in $Files | Sort-Object) {
+    $Path = Join-Path $Output $Relative
+    [ordered]@{ file = $Relative; bytes = (Get-Item -LiteralPath $Path).Length; sha256 = (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant() }
+})
+ConvertTo-Json -InputObject $Manifest -Depth 4 | Set-Content -LiteralPath (Join-Path $Output '文件校验.json') -Encoding UTF8
+$Files.Add('文件校验.json')
+
+if (-not $NoZip) {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $ArchiveStream = [System.IO.File]::Open($Archive, [System.IO.FileMode]::Create)
+    $Zip = [System.IO.Compression.ZipArchive]::new($ArchiveStream, [System.IO.Compression.ZipArchiveMode]::Create)
+    try {
+        foreach ($Relative in $Files | Sort-Object) {
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Zip, (Join-Path $Output $Relative), "pccv1-rust/$Relative", [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
+    } finally { $Zip.Dispose() }
+    Write-Output "Archive: $Archive"
+}
+Write-Output "Release: $Output"
+Write-Output "Verified: --diagnose (exit 0); $($Files.Count) release files"

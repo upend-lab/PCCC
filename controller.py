@@ -750,6 +750,16 @@ class Mapper:
             return None
         return data
 
+    @staticmethod
+    def _pick_mirror_port() -> int | None:
+        """Pick an OS-assigned localhost port outside Windows excluded ranges."""
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+                probe.bind(("127.0.0.1", 0))
+                return int(probe.getsockname()[1])
+        except OSError:
+            return None
+
     def start_mirror(self) -> bool:
         if not self.serial:
             self.log("请先点击“连接 Android”")
@@ -764,21 +774,28 @@ class Mapper:
         self.mirror_metrics = MirrorMetrics()
         self._mirror_title = f"USB Mapper Preview [{self.serial}:{secrets.token_hex(4)}]"
         video = self.video_settings
+        mirror_port = self._pick_mirror_port()
+        command = [
+            self.scrcpy, "-s", self.serial,
+            "--window-title", self._mirror_title,
+            # --stay-awake needs the control channel, which --no-control
+            # disables; screen-on is requested by our control server
+            # instead (stay_awake=true), so do not pass it here.
+            "--no-audio", "--no-control",
+        ]
+        if mirror_port is not None:
+            command.append(f"--port={mirror_port}:{min(65535, mirror_port + 15)}")
+        command.extend(video.cli_args())
+        mirror_env = adb_env()
+        if self.adb:
+            mirror_env["ADB"] = self.adb
         try:
             self.mirror_process = subprocess.Popen(
-                [
-                    self.scrcpy, "-s", self.serial,
-                    "--window-title", self._mirror_title,
-                    # --stay-awake needs the control channel, which --no-control
-                    # disables; screen-on is requested by our control server
-                    # instead (stay_awake=true), so do not pass it here.
-                    "--no-audio", "--no-control",
-                    *video.cli_args(),
-                ],
+                command,
                 cwd=str(Path(self.scrcpy).parent),
                 stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                 text=True, encoding="utf-8", errors="replace", bufsize=1,
-                env=adb_env(),
+                env=mirror_env,
             )
         except (OSError, subprocess.SubprocessError) as exc:
             self.log(f"启动画面镜像失败：{exc}")

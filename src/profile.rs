@@ -46,7 +46,7 @@ pub struct Modifier {pub key:String,pub scale:f64}
 #[derive(Clone,Debug,Default,Deserialize)]
 pub struct JoystickOptions {pub opposite:String, pub auto_sprint:Option<Sprint>,pub radius_modifier:Option<Modifier>,pub walk_modifier:Option<Modifier>}
 #[derive(Clone,Debug)]
-pub struct Profile {pub value:Value,pub bindings:BTreeMap<String,Binding>,pub mouse:Mouse,pub options:JoystickOptions,pub motion:TouchMotion,pub toggle:String}
+pub struct Profile {pub value:Value,pub bindings:BTreeMap<String,Binding>,pub mouse:Mouse,pub options:JoystickOptions,pub motion:TouchMotion,pub toggle:String,pub panels:crate::panel::PanelSettings}
 impl Profile {
     pub fn compile(value:Value)->Result<Self>{
         let mut result=object(&value,"profile")?;
@@ -120,8 +120,9 @@ impl Profile {
         mouse.insert("origin".into(),json!([ox,oy]));mouse.insert("bounds".into(),json!(bounds));
         result.insert("bindings".into(),Value::Object(bindings));result.insert("joystick_options".into(),options);result.insert("mouse".into(),Value::Object(mouse));
         let value=Value::Object(result);
-        let bindings=value["bindings"].as_object().unwrap().iter().map(|(key,binding)|{let mut typed=binding.clone();if typed["kind"]!="joystick" {let typed=typed.as_object_mut().unwrap();typed.remove("to_x");typed.remove("to_y");}Ok((key.clone(),serde_json::from_value(typed)?))}).collect::<Result<_>>()?;
-        Ok(Self{bindings,mouse:serde_json::from_value(value["mouse"].clone())?,options:serde_json::from_value(value["joystick_options"].clone())?,motion,toggle,value})
+        let bindings:BTreeMap<String,Binding>=value["bindings"].as_object().unwrap().iter().map(|(key,binding)|{let mut typed=binding.clone();if typed["kind"]!="joystick" {let typed=typed.as_object_mut().unwrap();typed.remove("to_x");typed.remove("to_y");}Ok((key.clone(),serde_json::from_value(typed)?))}).collect::<Result<_>>()?;
+        let panels=if let Some(settings)=value.get("panel_assist"){serde_json::from_value::<crate::panel::PanelSettings>(settings.clone())?.validate(&toggle)?}else{let mut panels=crate::panel::PanelSettings::default();panels.enabled=![&panels.map_key,&panels.backpack_key].iter().any(|key|conflicts(key,&toggle));panels};
+        Ok(Self{bindings,mouse:serde_json::from_value(value["mouse"].clone())?,options:serde_json::from_value(value["joystick_options"].clone())?,motion,toggle,value,panels})
     }
     pub fn load(path:&std::path::Path)->Result<Self>{Self::compile(serde_json::from_slice(&std::fs::read(path).with_context(||format!("无法读取配置 {}",path.display()))?)?)}
     pub fn resolve_key(&self,name:&str)->Option<String>{let name=normalize_key(name).ok()?;let found=|n:&str|self.bindings.contains_key(n)||self.options.radius_modifier.as_ref().is_some_and(|m|m.key==n)||self.options.walk_modifier.as_ref().is_some_and(|m|m.key==n);if found(&name){Some(name)}else{generic_key(&name).filter(|g|found(g)).map(str::to_owned)}}

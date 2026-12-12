@@ -1,13 +1,17 @@
 ﻿param(
     [switch]$SkipBuild,
-    [switch]$NoZip
+    [switch]$NoZip,
+    [switch]$RefreshProfiles,
+    [string]$TargetDir = '.build/rust-target'
 )
 
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = $PSScriptRoot
+$ReleaseName = 'pccv1.1'
 $BuildRoot = Join-Path $ProjectRoot '.build'
-$Output = Join-Path $ProjectRoot 'dist/pccv1-rust'
-$Archive = Join-Path $ProjectRoot 'dist/pccv1-rust.zip'
+$CargoTarget = if ([System.IO.Path]::IsPathRooted($TargetDir)) { $TargetDir } else { Join-Path $ProjectRoot $TargetDir }
+$Output = Join-Path $ProjectRoot "dist/$ReleaseName"
+$Archive = Join-Path $ProjectRoot "dist/$ReleaseName.zip"
 $Runtime = Join-Path $ProjectRoot 'tools/scrcpy-win64-v3.3.3'
 $RuntimeFiles = @(
     'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'scrcpy.exe', 'scrcpy-server',
@@ -26,12 +30,12 @@ if (-not $SkipBuild) {
     $CargoPath = if ($Cargo) { $Cargo.Source } else { Join-Path $env:USERPROFILE '.cargo/bin/cargo.exe' }
     Push-Location $ProjectRoot
     try {
-        & $CargoPath build --release --locked --target-dir (Join-Path $BuildRoot 'rust-target')
+        & $CargoPath build --release --locked --target-dir $CargoTarget
         if ($LASTEXITCODE -ne 0) { throw "Cargo build failed: $LASTEXITCODE" }
     } finally { Pop-Location }
 }
 
-$BuiltExe = Join-Path $BuildRoot 'rust-target/release/pccv1.exe'
+$BuiltExe = Join-Path $CargoTarget 'release/pccv1.exe'
 if (-not (Test-Path -LiteralPath $BuiltExe -PathType Leaf)) { throw "Missing Rust release: $BuiltExe" }
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
 $Files = [System.Collections.Generic.List[string]]::new()
@@ -63,22 +67,31 @@ foreach ($Name in $RuntimeFiles) {
     Add-ReleaseFile (Join-Path $Runtime $Name) "tools/scrcpy-win64-v3.3.3/$Name"
 }
 foreach ($Profile in Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'profiles') -Filter '*.json' -File) {
-    Add-ReleaseFile $Profile.FullName "profiles/$($Profile.Name)" -Preserve
+    Add-ReleaseFile $Profile.FullName "profiles/$($Profile.Name)" -Preserve:(-not $RefreshProfiles)
 }
 $UserProfiles = Join-Path $ProjectRoot 'user-data/profiles'
 if (Test-Path -LiteralPath $UserProfiles) {
     foreach ($Profile in Get-ChildItem -LiteralPath $UserProfiles -Filter '*.json' -File) {
         if ($Profile.Name -notlike '*.before-*') {
-            Add-ReleaseFile $Profile.FullName "user-data/profiles/$($Profile.Name)" -Preserve
+            Add-ReleaseFile $Profile.FullName "user-data/profiles/$($Profile.Name)" -Preserve:(-not $RefreshProfiles)
         }
     }
 }
 $Settings = Join-Path $ProjectRoot 'user-data/settings.json'
-if (Test-Path -LiteralPath $Settings) { Add-ReleaseFile $Settings 'user-data/settings.json' -Preserve }
+if (Test-Path -LiteralPath $Settings) {
+    # Preserve video defaults without distributing the developer's device ID.
+    $ReleaseSettings = Get-Content -LiteralPath $Settings -Raw | ConvertFrom-Json
+    $ReleaseSettings.PSObject.Properties.Remove('serial')
+    $ReleaseSettingsPath = Join-Path $BuildRoot 'rust-release-settings.json'
+    New-Item -ItemType Directory -Path $BuildRoot -Force | Out-Null
+    $ReleaseSettings | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $ReleaseSettingsPath -Encoding UTF8
+    Add-ReleaseFile $ReleaseSettingsPath 'user-data/settings.json'
+}
 Add-ReleaseFile (Join-Path $ProjectRoot '端游灵敏度对齐说明.md') '端游灵敏度对齐说明.md'
+Add-ReleaseFile (Join-Path $ProjectRoot "docs/releases/$ReleaseName.md") '更新说明.md'
 
 $Readme = @'
-pccv1 · USB Mapper 键鼠控制台（Rust 1.0.0）
+pccv1.1 · USB Mapper 键鼠控制台（Rust 1.1.0）
 
 运行环境：Windows 10/11 64 位，无需安装 Python 或 Rust。
 启动方式：解压后双击 pccv1.exe。请保留整个文件夹，tools 和 profiles 必须与 EXE 一起移动。
@@ -87,6 +100,13 @@ pccv1 · USB Mapper 键鼠控制台（Rust 1.0.0）
 2. 在控制台中选择设备并连接，启动画面镜像。
 3. 编辑键位、检查坐标，然后开启键鼠捕获。
 4. 按 F12 或 Ctrl+Alt+Q 释放键鼠。
+
+背包 / 地图：Tab 打开背包，M 打开地图，识别成功后自动进入手指模式。
+默认方案已包含这两个点位；若游戏布局不同，可在按键编辑器中重新标定。
+地图目前共用背包截图的右上角 × 识别；地图关闭按钮外观不同时需要校准。
+Esc 点击当前已识别界面的 ×，画面确认关闭后退出手指模式、恢复视角控制。
+Alt 可在界面内手动切换；关闭失败时保持当前模式，松开 Esc 后可重试。
+自动识别开关位于按键编辑器。仅在镜像前台且已开始捕获时生效。
 
 tools：ADB、scrcpy 3.3.3、服务端和配套 DLL。
 profiles：默认键位模板。
@@ -126,7 +146,7 @@ if (-not $NoZip) {
     $Zip = [System.IO.Compression.ZipArchive]::new($ArchiveStream, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($Relative in $Files | Sort-Object) {
-            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Zip, (Join-Path $Output $Relative), "pccv1-rust/$Relative", [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Zip, (Join-Path $Output $Relative), "$ReleaseName/$Relative", [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
         }
     } finally { $Zip.Dispose() }
     Write-Output "Archive: $Archive"

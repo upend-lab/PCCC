@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 use anyhow::Result;
 use crate::{coordinate::CoordinateMapper,device::Logger,event::{Action,Event},mapping::MappingEngine,profile::Profile,scheduler::Scheduler};
+use crate::panel::{Detection,PanelKind,PanelTracker,Transition};
 pub const ALT_KEYS:&[u32]=&[0x12,0xa4,0xa5];
 pub const PROTECTED:&[u32]=&[0x11,0x12,0x5b,0x5c,0x1b,0xa2,0xa3,0xa4,0xa5,0x2c,0x2d,0x2e,0x7b,0x5d];
 pub fn vk_name(vk:u32)->String{match vk{0x41..=0x5a|0x30..=0x39=>char::from_u32(vk).unwrap().to_string(),0x70..=0x87=>format!("F{}",vk-0x6f),0x08=>"BACKSPACE".into(),0x09=>"TAB".into(),0x0d=>"ENTER".into(),0x10=>"SHIFT".into(),0x11=>"CTRL".into(),0x12=>"ALT".into(),0x14=>"CAPSLOCK".into(),0x1b=>"ESC".into(),0x20=>"SPACE".into(),0x21=>"PAGEUP".into(),0x22=>"PAGEDOWN".into(),0x23=>"END".into(),0x24=>"HOME".into(),0x25=>"LEFT".into(),0x26=>"UP".into(),0x27=>"RIGHT".into(),0x28=>"DOWN".into(),0x2d=>"INSERT".into(),0x2e=>"DELETE".into(),0xa0=>"LSHIFT".into(),0xa1=>"RSHIFT".into(),0xa2=>"LCTRL".into(),0xa3=>"RCTRL".into(),0xa4=>"LALT".into(),0xa5=>"RALT".into(),_=>format!("VK_{vk:02X}")}}
@@ -14,9 +15,10 @@ pub struct InputState {
     pub finger:bool,pub pick:bool,pub suspended:bool,pub trace:bool,pub raw_ready:bool,pub raw_relative:bool,pub mode:String,
     pub physical:BTreeSet<u32>,modifiers:BTreeSet<u32>,captured_keys:BTreeSet<u32>,swallowed_keys:BTreeSet<u32>,captured_mouse:BTreeSet<String>,swallowed_mouse:BTreeSet<String>,
     alt_pending:bool,finger_down:bool,finger_position:[f64;2],last_mouse:Option<[i32;2]>,wheel_remainder:i32,pub log:Logger,
+    pub panel:PanelTracker,panel_restore:Option<bool>,panel_manual:bool,panel_epoch:u64,
 }
 impl InputState {
-    pub fn new(profile:Profile,scheduler:Scheduler,log:Logger)->Self{let send=scheduler.clone();Self{mapping:MappingEngine::new(profile,std::sync::Arc::new(move|event|send.submit(event))),scheduler,capturing:false,capture_input:true,connected:false,geometry_pending:false,geometry:None,finger:false,pick:false,suspended:true,trace:false,raw_ready:false,raw_relative:true,mode:"DISCONNECTED".into(),physical:BTreeSet::new(),modifiers:BTreeSet::new(),captured_keys:BTreeSet::new(),swallowed_keys:BTreeSet::new(),captured_mouse:BTreeSet::new(),swallowed_mouse:BTreeSet::new(),alt_pending:false,finger_down:false,finger_position:[0.;2],last_mouse:None,wheel_remainder:0,log}}
+    pub fn new(profile:Profile,scheduler:Scheduler,log:Logger)->Self{let send=scheduler.clone();Self{mapping:MappingEngine::new(profile,std::sync::Arc::new(move|event|send.submit(event))),scheduler,capturing:false,capture_input:true,connected:false,geometry_pending:false,geometry:None,finger:false,pick:false,suspended:true,trace:false,raw_ready:false,raw_relative:true,mode:"DISCONNECTED".into(),physical:BTreeSet::new(),modifiers:BTreeSet::new(),captured_keys:BTreeSet::new(),swallowed_keys:BTreeSet::new(),captured_mouse:BTreeSet::new(),swallowed_mouse:BTreeSet::new(),alt_pending:false,finger_down:false,finger_position:[0.;2],last_mouse:None,wheel_remainder:0,log,panel:PanelTracker::default(),panel_restore:None,panel_manual:false,panel_epoch:0}}
     pub fn set_profile(&mut self,profile:Profile)->Result<()> {self.stop()?;let send=self.scheduler.clone();self.mapping=MappingEngine::new(profile,std::sync::Arc::new(move|event|send.submit(event)));Ok(())}
     pub fn ctrl(&self)->bool{[0x11,0xa2,0xa3].iter().any(|k|self.modifiers.contains(k))}
     pub fn alt(&self)->bool{ALT_KEYS.iter().any(|k|self.modifiers.contains(k))}
@@ -25,11 +27,32 @@ impl InputState {
         self.scheduler.discard_moves();let error=self.mapping.release_all().err();let release=self.scheduler.release_all(false);self.finger_down=false;self.captured_keys.clear();self.captured_mouse.clear();self.wheel_remainder=0;self.last_mouse=None;
         if let Some(error)=error{return Err(error)}if self.connected{release?;}Ok(())
     }
-    pub fn gate(&mut self,context:InputContext)->Result<bool>{let allowed=self.capturing&&self.connected&&self.geometry.is_some()&&!self.geometry_pending&&!self.ctrl()&&context.foreground;if !allowed{if !self.suspended{self.suspended=true;self.release_inputs()?;}self.mode=if !self.connected{"DISCONNECTED"}else if !self.capturing{"IDLE"}else{"SUSPENDED"}.into();return Ok(false)}if self.suspended{self.suspended=false;self.last_mouse=None;}self.mode=if self.finger{"FINGER"}else{"CAPTURING"}.into();Ok(true)}
+    pub fn gate(&mut self,context:InputContext)->Result<bool>{let allowed=self.capturing&&self.connected&&self.geometry.is_some()&&!self.geometry_pending&&!self.ctrl()&&context.foreground;if !allowed{if !self.suspended{self.suspended=true;self.panel.suspend();self.panel_epoch=self.panel_epoch.wrapping_add(1);self.release_inputs()?;}self.mode=if !self.connected{"DISCONNECTED"}else if !self.capturing{"IDLE"}else{"SUSPENDED"}.into();return Ok(false)}if self.suspended{self.suspended=false;self.last_mouse=None;}self.mode=if self.finger{"FINGER"}else{"CAPTURING"}.into();Ok(true)}
     pub fn wants_cursor_capture(&self)->bool{self.capturing&&!self.suspended&&self.capture_input&&self.mapping.profile.mouse.look_lock&&!self.finger&&!self.mapping.profile.mouse.pointer_click&&self.mapping.profile.mouse.look}
     pub fn start(&mut self)->Result<()> {anyhow::ensure!(self.connected&&self.geometry.is_some()&&!self.geometry_pending,"请先连接 Android 并启动镜像，等待尺寸同步");self.capturing=true;self.suspended=true;self.alt_pending=false;self.captured_keys.clear();self.swallowed_keys.clear();self.captured_mouse.clear();self.swallowed_mouse.clear();self.last_mouse=None;self.mode="SUSPENDED".into();Ok(())}
-    pub fn stop(&mut self)->Result<()> {self.capturing=false;self.alt_pending=false;self.suspended=true;self.mode=if self.connected{"IDLE"}else{"DISCONNECTED"}.into();self.release_inputs()}
-    pub fn toggle_finger(&mut self,context:InputContext)->Result<()> {self.release_inputs()?;self.finger=!self.finger;self.gate(context)?;(self.log)(if self.finger{"手指模式：开（左键拖动，右键 BACK，中键 HOME）"}else{"手指模式：关"}.into());Ok(())}
+    pub fn stop(&mut self)->Result<()> {self.capturing=false;self.alt_pending=false;self.suspended=true;self.reset_panel();self.mode=if self.connected{"IDLE"}else{"DISCONNECTED"}.into();self.release_inputs()}
+    pub fn toggle_finger(&mut self,context:InputContext)->Result<()> {self.release_inputs()?;self.finger=!self.finger;if self.panel.active.is_some(){self.panel_manual=true;}self.gate(context)?;(self.log)(if self.finger{"手指模式：开（左键拖动，右键 BACK，中键 HOME）"}else{"手指模式：关"}.into());Ok(())}
+    pub fn reset_panel(&mut self){if !self.panel_manual{if let Some(previous)=self.panel_restore.take(){self.finger=previous;}}self.panel=PanelTracker::default();self.panel_restore=None;self.panel_manual=false;self.panel_epoch=self.panel_epoch.wrapping_add(1);}
+    pub fn panel_enabled(&self)->bool{self.mapping.profile.panels.enabled&&self.mapping.profile.mouse.look&&!self.mapping.profile.mouse.pointer_click}
+    pub fn panel_sample(&self,context:InputContext)->Option<u64>{(self.panel_enabled()&&self.capturing&&self.connected&&!self.suspended&&!self.geometry_pending&&!self.ctrl()&&!self.alt()&&context.foreground).then_some(self.panel_epoch)}
+    pub fn observe_panel(&mut self,detection:Detection,context:InputContext,epoch:u64,now:f64)->Result<()> {
+        if self.panel_sample(context)!=Some(epoch){return Ok(())}
+        match self.panel.observe(detection,now){
+            Some(Transition::Open(kind))=>{self.panel_restore=Some(self.finger);self.panel_manual=false;self.release_inputs()?;self.finger=true;self.gate(context)?;(self.log)(format!("{}已打开：自动进入手指模式；Esc 关闭",if kind==PanelKind::Backpack{"背包"}else{"地图"}));}
+            Some(Transition::Closed)=>{self.release_inputs()?;self.finger=false;self.panel_restore=None;self.panel_manual=false;self.gate(context)?;(self.log)("界面已关闭：退出手指模式，恢复视角控制".into());}
+            None=>{}
+        }Ok(())
+    }
+    fn close_panel(&mut self,context:InputContext,now:f64)->Result<bool>{
+        let Some([x,y])=self.panel.close_target(now)else{return Ok(false)};
+        let [x,y]=self.geometry.as_ref().unwrap().video_to_device(x,y)?;
+        self.release_inputs()?;
+        self.mapping.tap(x,y,"panel-close",Some(40.),now)?;
+        self.panel.closing(now);self.gate(context)?;
+        (self.log)("界面关闭点击已发送，等待画面确认".into());
+        Ok(true)
+    }
+    fn panel_key(&self,name:&str)->bool{name==self.mapping.profile.panels.map_key||name==self.mapping.profile.panels.backpack_key}
     fn hotkey(&self,vk:u32)->bool{let target=vk_for_name(&self.mapping.profile.toggle).unwrap_or(0x74);vk==target||(target==0x10&&[0xa0,0xa1].contains(&vk))}
     pub fn keyboard(&mut self,vk:u32,down:bool,context:InputContext,now:f64)->Result<Routing>{
         let first=down&&!self.physical.contains(&vk);
@@ -40,8 +63,18 @@ impl InputState {
         let captured=self.captured_keys.contains(&vk);let swallowed=self.swallowed_keys.contains(&vk);if !down{self.swallowed_keys.remove(&vk);if captured{self.mapping.key(&name,false,now)?;self.captured_keys.remove(&vk);}}
         let allowed=self.gate(context)?;
         if !down&&ALT_KEYS.contains(&vk)&&!self.alt(){let pending=self.alt_pending;self.alt_pending=false;if pending&&allowed{self.toggle_finger(context)?;}}
-        if PROTECTED.contains(&vk){return Ok(Routing::default())}if self.alt(){return Ok(Routing{swallow:swallowed,panic:false})}
+        // A fresh visual target is required before Esc can override its normal
+        // system routing. Chords and inactive previews continue to pass through.
+        let plain=!self.alt()&&![0x10,0xa0,0xa1,0x5b,0x5c].iter().any(|k|self.physical.contains(k));
+        if allowed&&plain&&self.panel_enabled()&&(vk==0x1b||self.panel_key(&name))&&self.panel.active.is_some(){
+            if down&&(self.panel.close_target(now).is_some()||swallowed){if first{self.close_panel(context,now)?;}if self.capture_input{self.swallowed_keys.insert(vk);return Ok(Routing{swallow:true,panic:false})}}
+        }
+        if PROTECTED.contains(&vk){return Ok(Routing{swallow:swallowed,panic:false})}if self.alt(){return Ok(Routing{swallow:swallowed,panic:false})}
         if self.hotkey(vk){let other=self.physical.iter().any(|k|*k!=vk&&self.hotkey(*k));if first&&allowed{if !other{self.toggle_finger(context)?;}self.captured_keys.insert(vk);}if (allowed||captured)&&self.capture_input{if down{self.swallowed_keys.insert(vk);}return Ok(Routing{swallow:true,panic:false})}}
+        if allowed&&plain&&self.panel_enabled()&&self.panel_key(&name)&&self.panel.active.is_none()&&down{
+            if let Some(binding)=self.mapping.profile.bindings.get(&name).filter(|b|b.kind=="tap"){let [x,y]=binding.position();let duration=binding.tap_ms;if first{self.mapping.tap(x,y,&format!("panel-open-{name}"),duration,now)?;if name==self.mapping.profile.panels.map_key{self.panel.request_map(now);}}if down&&self.capture_input{self.swallowed_keys.insert(vk);}return Ok(Routing{swallow:swallowed||(down&&self.capture_input),panic:false})}
+            else if first{(self.log)(format!("{name} 尚未设置点击点位，请在按键编辑器中设置{}按钮",if name==self.mapping.profile.panels.map_key{"地图"}else{"背包"}));}
+        }
         if allowed&&!self.finger&&self.mapping.profile.resolve_key(&name).is_some(){if first{self.mapping.key(&name,true,now)?;self.captured_keys.insert(vk);}if self.capture_input&&(self.captured_keys.contains(&vk)||captured){if down{self.swallowed_keys.insert(vk);}return Ok(Routing{swallow:true,panic:false})}}
         Ok(Routing{swallow:swallowed||(captured&&self.capture_input),panic:false})
     }

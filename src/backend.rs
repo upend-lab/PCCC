@@ -11,7 +11,7 @@ pub enum Reply {Devices(Vec<String>),Connected(String,String),Disconnected,Profi
 pub struct Status {pub serial:Option<String>,pub usb:String,pub mirror:bool,pub metrics:MirrorMetrics,pub device_size:Option<[u32;2]>}
 pub struct Backend {
     pub input:Arc<Mutex<InputState>>,pub scheduler:Scheduler,pub hooks:Arc<HookManager>,pub replies:Receiver<Reply>,pub logs:Receiver<String>,pub status:Arc<Mutex<Status>>,pub busy:Arc<AtomicBool>,pub cancel:Arc<AtomicBool>,pub log:Logger,
-    commands:Sender<Command>,stopping:Arc<AtomicBool>,worker:Option<thread::JoinHandle<()>>,
+    commands:Sender<Command>,stopping:Arc<AtomicBool>,worker:Option<thread::JoinHandle<()>>,panel_worker:Option<thread::JoinHandle<()>>,
 }
 fn logger(path:&Path)->(Logger,Receiver<String>){let (ui_tx,ui_rx)=crossbeam_channel::bounded(4096);let (file_tx,file_rx)=crossbeam_channel::bounded::<String>(4096);let path=path.join("controller.log");thread::spawn(move||{let _=fs::create_dir_all(path.parent().unwrap());let mut file=fs::OpenOptions::new().create(true).append(true).open(&path).ok();for line in file_rx{if fs::metadata(&path).is_ok_and(|m|m.len()>2*1024*1024){file.take();let _=fs::rename(&path,path.with_extension("log.1"));file=fs::OpenOptions::new().create(true).append(true).open(&path).ok();}if let Some(file)=&mut file{let _=writeln!(file,"{line}");let _=file.flush();}}});let log:Logger=Arc::new(move|message|{let mut local=windows_sys::Win32::Foundation::SYSTEMTIME::default();unsafe{windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut local);}let line=format!("[{:02}:{:02}:{:02}] {message}",local.wHour,local.wMinute,local.wSecond);let _=ui_tx.try_send(line.clone());let _=file_tx.try_send(line);});(log,ui_rx)}
 pub fn user_profile_path(app:&Path,data:&Path,path:&Path)->Result<PathBuf>{let path=if path.is_absolute(){path.to_path_buf()}else{std::env::current_dir()?.join(path)};let template=app.join("profiles");if path.parent().is_some_and(|p|p==template){let target=data.join("profiles").join(path.file_name().context("配置文件名无效")?);if !target.exists(){fs::copy(&path,&target)?;}Ok(target)}else{Ok(path)}}
@@ -24,7 +24,9 @@ impl Backend {
         let mut worker=Worker{input:input.clone(),scheduler:scheduler.clone(),hooks:hooks.clone(),status:status.clone(),busy:busy.clone(),cancel:cancel.clone(),stopping:stopping.clone(),log:log.clone(),replies:replies_tx,tools,data,app,settings,sessions:ProfileSessions::new(&path)?,profile_path:path,control:None,mirror:None,generation:0,mirror_lines:crossbeam_channel::bounded(512),failure_rx};
         let handle=thread::Builder::new().name("device-io".into()).spawn(move||worker.run(receiver))?;
         log(format!("数据目录：{data_label}"));
-        Ok(Self{input,scheduler,hooks,replies,logs,status,busy,cancel,stopping,log,commands,worker:Some(handle)})
+        let panel_input=input.clone();let panel_hooks=hooks.clone();let panel_stop=stopping.clone();let panel_log=log.clone();
+        let panel_worker=thread::Builder::new().name("panel-recognition".into()).spawn(move||panel_monitor(panel_input,panel_hooks,panel_stop,panel_log))?;
+        Ok(Self{input,scheduler,hooks,replies,logs,status,busy,cancel,stopping,log,commands,worker:Some(handle),panel_worker:Some(panel_worker)})
     }
     pub fn request(&self,command:Command)->bool{if self.stopping.load(Ordering::Acquire)||self.busy.compare_exchange(false,true,Ordering::AcqRel,Ordering::Acquire).is_err(){return false}self.cancel.store(false,Ordering::Release);if self.commands.send(command).is_err(){self.busy.store(false,Ordering::Release);return false}true}
     pub fn cancel_operation(&self){self.cancel.store(true,Ordering::Release);(self.log)("正在取消操作…".into());}
@@ -32,7 +34,29 @@ impl Backend {
     pub fn stop_capture(&self){self.hooks.stop();}
     pub fn emergency(&self){self.hooks.stop();(self.log)("⛔ 已释放键鼠，电脑输入恢复正常".into());}
     pub fn toggle_finger(&self)->Result<()> {self.input.lock().unwrap().toggle_finger(self.hooks.context())}
-    pub fn shutdown(&mut self){if self.stopping.swap(true,Ordering::AcqRel){return}self.cancel.store(true,Ordering::Release);self.hooks.stop();let _=self.commands.send(Command::Shutdown);if let Some(worker)=self.worker.take(){let _=worker.join();}self.scheduler.close(Duration::from_secs(1));}
+    pub fn shutdown(&mut self){if self.stopping.swap(true,Ordering::AcqRel){return}self.cancel.store(true,Ordering::Release);self.hooks.stop();let _=self.commands.send(Command::Shutdown);if let Some(worker)=self.worker.take(){let _=worker.join();}if let Some(worker)=self.panel_worker.take(){let _=worker.join();}self.scheduler.close(Duration::from_secs(1));}
+}
+fn panel_monitor(input:Arc<Mutex<InputState>>,hooks:Arc<HookManager>,stop:Arc<AtomicBool>,log:Logger){
+    let mut reported=false;
+    while !stop.load(Ordering::Acquire){
+        thread::sleep(Duration::from_millis(100));
+        if !hooks.active(){continue}
+        let context=hooks.context();
+        let snapshot={let input=input.lock().unwrap();input.panel_sample(context).zip(input.geometry.clone())};
+        let Some((epoch,geometry))=snapshot else{continue};
+        let Some([x,y,w,h])=context.client else{continue};
+        let Ok([left,top,width,height])=geometry.content_rect(w as f64,h as f64)else{continue};
+        let started=Instant::now();
+        let frame=match crate::screen_capture::capture([x+left.round() as i32,y+top.round() as i32,width.round() as i32,height.round() as i32]){
+            Ok(frame)=>{reported=false;frame},Err(error)=>{if !reported{log(format!("界面识别暂不可用：{error}；Alt 仍可手动切换"));reported=true;}continue}
+        };
+        let detection=crate::panel::detect(&frame);
+        // Never publish results from a moved, resized, unfocused or replaced preview.
+        let current=hooks.context();
+        if !current.foreground||current.client!=context.client||started.elapsed()>Duration::from_millis(350){continue}
+        let result={let mut input=input.lock().unwrap();if input.geometry.as_ref()!=Some(&geometry){continue}input.observe_panel(detection,current,epoch,monotonic())};
+        if let Err(error)=result{log(format!("界面模式切换失败：{error}"));hooks.stop();}
+    }
 }
 impl Drop for Backend{fn drop(&mut self){self.shutdown();}}
 struct Worker {input:Arc<Mutex<InputState>>,scheduler:Scheduler,hooks:Arc<HookManager>,status:Arc<Mutex<Status>>,busy:Arc<AtomicBool>,cancel:Arc<AtomicBool>,stopping:Arc<AtomicBool>,log:Logger,replies:Sender<Reply>,tools:Tools,data:PathBuf,app:PathBuf,settings:Arc<SettingsStore>,sessions:ProfileSessions,profile_path:PathBuf,control:Option<ControlSession>,mirror:Option<MirrorProcess>,generation:u64,mirror_lines:(Sender<(u64,String)>,Receiver<(u64,String)>),failure_rx:Receiver<String>}
@@ -61,5 +85,5 @@ impl Worker {
         Command::Shutdown=>{}
     }Ok(())}
     fn start_mirror(&mut self,video:VideoSettings)->Result<()> {ensure!(self.control.is_some(),"请先连接 Android");if self.mirror.as_mut().is_some_and(MirrorProcess::alive){(self.log)("画面镜像已经运行；点击应用画质可重新启动镜像".into());return Ok(())}self.generation+=1;self.hooks.mirror(0);self.input.lock().unwrap().geometry=None;self.mirror=Some(MirrorProcess::start(&self.adb()?,self.tools.scrcpy.as_deref().context("找不到 scrcpy.exe")?,video.clone(),self.generation,self.mirror_lines.0.clone())?);let mut status=self.status.lock().unwrap();status.mirror=true;status.metrics=MirrorMetrics::default();(self.log)(format!("画面镜像已启动：{}；等待视频尺寸同步",video.summary()));Ok(())}
-    fn mirror_line(&mut self,line:&str)->Result<()> {self.status.lock().unwrap().metrics.update(line);if line.contains("Texture:"){let video=self.status.lock().unwrap().metrics.texture.context("视频尺寸缺失")?;{let mut input=self.input.lock().unwrap();input.geometry_pending=true;input.suspended=true;input.release_inputs()?;}ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸同步等待发送器超时");let device=self.adb()?.device_size(Some(video))?;self.scheduler.geometry(device,video)?;ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸更新发送超时");let geometry=CoordinateMapper::new(device,video)?;{let mut input=self.input.lock().unwrap();input.geometry=Some(geometry);input.geometry_pending=false;input.suspended=true;}self.status.lock().unwrap().device_size=Some(device);(self.log)(format!("视频 {}x{}，设备坐标 {}x{} 已同步",video[0],video[1],device[0],device[1]));}else if ["ERROR","WARN"," fps","Renderer:","Using video encoder:","Video codec option set:","OpenGL"].iter().any(|m|line.contains(m)){(self.log)(line.into());}Ok(())}
+    fn mirror_line(&mut self,line:&str)->Result<()> {self.status.lock().unwrap().metrics.update(line);if line.contains("Texture:"){let video=self.status.lock().unwrap().metrics.texture.context("视频尺寸缺失")?;{let mut input=self.input.lock().unwrap();input.geometry_pending=true;input.suspended=true;input.reset_panel();input.release_inputs()?;}ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸同步等待发送器超时");let device=self.adb()?.device_size(Some(video))?;self.scheduler.geometry(device,video)?;ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸更新发送超时");let geometry=CoordinateMapper::new(device,video)?;{let mut input=self.input.lock().unwrap();input.geometry=Some(geometry);input.geometry_pending=false;input.suspended=true;}self.status.lock().unwrap().device_size=Some(device);(self.log)(format!("视频 {}x{}，设备坐标 {}x{} 已同步",video[0],video[1],device[0],device[1]));}else if ["ERROR","WARN"," fps","Renderer:","Using video encoder:","Video codec option set:","OpenGL"].iter().any(|m|line.contains(m)){(self.log)(line.into());}Ok(())}
 }

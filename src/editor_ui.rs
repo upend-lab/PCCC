@@ -33,7 +33,7 @@ impl EditorWindow {
         ui.separator();
         let mut enabled=self.profile.panels.enabled;
         if ui.checkbox(&mut enabled,"背包 / 地图自动手指模式").changed(){let mut panels=self.profile.panels.clone();panels.enabled=enabled;self.commit(self.profile.with_value(|v|v["panel_assist"]=serde_json::to_value(panels).unwrap()));}
-        ui.small("背包自动识别；M 打开地图后识别右上角 ×。Esc 关闭，界面消失后退出手指模式、恢复视角控制。Alt 可手动接管。");
+        ui.small("Tab / M 按下即进入手指模式；打开失败会回退。Esc 关闭，界面消失后恢复视角控制。Alt 可手动接管。");
         for (key,label) in [(self.profile.panels.map_key.clone(),"设置地图按钮"),(self.profile.panels.backpack_key.clone(),"设置背包按钮")]{if ui.button(format!("{label} · {key}")).clicked(){self.placement=3;self.selected=Some(key);self.status="点击截图中的游戏按钮，然后保存到配置".into();}}
         match self.tab {
             0=>{let Some(key)=self.selected.clone()else{ui.label("在截图上点击一个按键，或添加新按键。");return};if !self.profile.bindings.contains_key(&key){if self.placement==3{ui.label("点击截图中的游戏按钮放置此按键。");}else{self.selected=None;}return}ui.heading(&key);let kind=self.profile.bindings[&key].kind.clone();

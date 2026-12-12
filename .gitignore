@@ -14,5 +14,7 @@ user-data/
 !.env.example
 pccv1/
 pccv1.zip
+pccv1.1/
+pccv1.1.1/
 pccc-rs/target/
 pccc-rs/dist/

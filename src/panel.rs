@@ -88,11 +88,13 @@ fn templates() -> &'static [Template; 2] {
 /// uniformly dark corner as a close button. Search only the relevant HUD areas.
 fn locate(
     frame: &GrayImage,
+    full_height: u32,
     template: &Template,
     region: [f64; 4],
     threshold: f64,
 ) -> Option<[f64; 2]> {
-    let (fw, fh) = frame.dimensions();
+    let (fw, available_height) = frame.dimensions();
+    let fh = full_height;
     let mut best = (threshold, None);
     for factor in [0.85, 1.0, 1.15] {
         let width = (template.width as f64 * fw as f64 / 1278. * factor)
@@ -101,7 +103,7 @@ fn locate(
         let height = (width as f64 * template.image.height() as f64 / template.image.width() as f64)
             .round()
             .max(8.) as u32;
-        if width >= fw || height >= fh {
+        if width >= fw || height >= available_height {
             continue;
         }
         let target = imageops::resize(&template.image, width, height, FilterType::Triangle);
@@ -119,7 +121,7 @@ fn locate(
         let left = (region[0] * fw as f64) as u32;
         let top = (region[1] * fh as f64) as u32;
         let right = ((region[2] * fw as f64) as u32).min(fw - width);
-        let bottom = ((region[3] * fh as f64) as u32).min(fh - height);
+        let bottom = ((region[3] * fh as f64) as u32).min(available_height - height);
         let step = if template.width < 50 { 1 } else { 2 };
         for y in (top..=bottom).step_by(step) {
             for x in (left..=right).step_by(step) {
@@ -151,20 +153,32 @@ fn locate(
 }
 
 pub fn detect(frame: &RgbImage) -> Detection {
-    if frame.width() < 320 || frame.height() < 150 {
+    let header = imageops::crop_imm(frame, 0, 0, frame.width(), header_height(frame.width(), frame.height())).to_image();
+    detect_header(&header, frame.height())
+}
+
+/// Include every searched location plus the largest template at that video size.
+pub fn header_height(width: u32, height: u32) -> u32 {
+    (height as f64 * 0.12 + width as f64 * 0.05).ceil().min(height as f64) as u32
+}
+
+/// Coordinates remain relative to the full video, although only its header is sampled.
+pub fn detect_header(header: &RgbImage, full_height: u32) -> Detection {
+    if header.width() < 320 || full_height < 150 || header.height() == 0 {
         return Detection::default();
     }
-    let gray = imageops::grayscale(frame);
-    let width = frame.width().min(960);
+    let gray = imageops::grayscale(header);
+    let width = header.width().min(640);
+    let full_height = full_height * width / header.width();
     let gray = imageops::resize(
         &gray,
         width,
-        frame.height() * width / frame.width(),
+        (header.height() * width / header.width()).max(1),
         FilterType::Triangle,
     );
-    let close = locate(&gray, &templates()[0], [0.89, 0., 0.99, 0.12], 0.82);
+    let close = locate(&gray, full_height, &templates()[0], [0.89, 0., 0.99, 0.12], 0.82);
     let backpack =
-        close.is_some() && locate(&gray, &templates()[1], [0.015, 0., 0.09, 0.08], 0.85).is_some();
+        close.is_some() && locate(&gray, full_height, &templates()[1], [0.015, 0., 0.09, 0.08], 0.85).is_some();
     Detection { close, backpack }
 }
 
@@ -173,7 +187,7 @@ pub struct PanelTracker {
     pub active: Option<PanelKind>,
     close: Option<[f64; 2]>,
     last_seen: Option<f64>,
-    map_requested: Option<f64>,
+    requested: Option<(PanelKind, f64)>,
     candidate: Option<PanelKind>,
     confirmations: u8,
     missing: u8,
@@ -188,13 +202,18 @@ pub enum Transition {
 
 impl PanelTracker {
     pub fn request_map(&mut self, now: f64) {
-        self.map_requested = Some(now);
+        self.request_open(PanelKind::Map, now);
+    }
+    pub fn request_open(&mut self, kind: PanelKind, now: f64) {
+        self.requested = Some((kind, now));
+        self.candidate = None;
+        self.confirmations = 0;
     }
     pub fn suspend(&mut self) {
         self.candidate = None;
         self.confirmations = 0;
         self.missing = 0;
-        self.map_requested = None;
+        self.requested = None;
         self.last_seen = None;
     }
     pub fn close_target(&self, now: f64) -> Option<[f64; 2]> {
@@ -209,15 +228,18 @@ impl PanelTracker {
     pub fn closing(&mut self, now: f64) {
         self.closing = Some(now);
     }
+    pub fn close_started(&self) -> Option<f64> {
+        self.closing
+    }
     pub fn observe(&mut self, detection: Detection, now: f64) -> Option<Transition> {
-        if self.map_requested.is_some_and(|last| now - last > 2.5) {
-            self.map_requested = None;
+        if self.requested.is_some_and(|(_, last)| now - last > 2.5) {
+            self.requested = None;
         }
         if let Some(close) = detection.close {
             let kind = if detection.backpack {
                 Some(PanelKind::Backpack)
             } else {
-                self.active.or(self.map_requested.map(|_| PanelKind::Map))
+                self.active.or(self.requested.filter(|(kind, _)| *kind == PanelKind::Map).map(|(kind, _)| kind))
             };
             if let Some(kind) = kind {
                 self.close = Some(close);
@@ -231,9 +253,10 @@ impl PanelTracker {
                     self.confirmations = 0;
                 }
                 self.confirmations += 1;
-                if self.confirmations >= 2 {
+                let required = if self.requested.is_some_and(|(requested, _)| requested == kind) { 1 } else { 2 };
+                if self.confirmations >= required {
                     self.active = Some(kind);
-                    self.map_requested = None;
+                    self.requested = None;
                     return Some(Transition::Open(kind));
                 }
                 return None;
@@ -243,7 +266,9 @@ impl PanelTracker {
         self.confirmations = 0;
         if self.active.is_some() {
             self.missing += 1;
-            if self.missing >= 3 {
+            // An explicit close intent needs fewer missing samples; mouse/game
+            // closes retain the original three-sample protection.
+            if self.missing >= if self.closing.is_some() { 2 } else { 3 } {
                 *self = Self::default();
                 return Some(Transition::Closed);
             }

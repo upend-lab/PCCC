@@ -25,6 +25,25 @@ fn screenshot() -> RgbImage {
 }
 
 #[test]
+#[ignore = "manual detector latency diagnostic"]
+fn report_detector_latency() {
+    use std::{hint::black_box, time::Instant};
+    let source = screenshot();
+    for width in [960, 2336] {
+        let frame = imageops::resize(&source, width, source.height() * width / source.width(), FilterType::Triangle);
+        panel::detect(&frame);
+        let mut elapsed = Vec::new();
+        for _ in 0..25 {
+            let start = Instant::now();
+            assert!(black_box(panel::detect(black_box(&frame))).backpack);
+            elapsed.push(start.elapsed().as_secs_f64() * 1000.);
+        }
+        elapsed.sort_by(f64::total_cmp);
+        println!("detector width={width}: median={:.2}ms p95={:.2}ms", elapsed[12], elapsed[23]);
+    }
+}
+
+#[test]
 fn supplied_backpack_matches_at_multiple_sizes_and_brightness_levels() {
     let original = screenshot();
     for width in [640, 960, 1278, 1920] {
@@ -91,11 +110,9 @@ fn tracker_confirms_open_close_and_requires_map_intent() {
     tracker.closing(0.6);
     assert_eq!(tracker.observe(backpack(), 0.7), None);
     assert!(tracker.close_target(0.8).is_none());
-    for t in [0.8, 0.9] {
-        assert_eq!(tracker.observe(Detection::default(), t), None);
-    }
+    assert_eq!(tracker.observe(Detection::default(), 0.8), None);
     assert_eq!(
-        tracker.observe(Detection::default(), 1.),
+        tracker.observe(Detection::default(), 0.9),
         Some(Transition::Closed)
     );
     let map = Detection {
@@ -105,9 +122,8 @@ fn tracker_confirms_open_close_and_requires_map_intent() {
     assert_eq!(tracker.observe(map, 1.1), None);
     assert_eq!(tracker.observe(map, 1.2), None);
     tracker.request_map(1.3);
-    assert_eq!(tracker.observe(map, 1.4), None);
     assert_eq!(
-        tracker.observe(map, 1.5),
+        tracker.observe(map, 1.4),
         Some(Transition::Open(PanelKind::Map))
     );
     tracker.suspend();
@@ -397,4 +413,130 @@ fn profile_rejects_conflicting_panel_keys() {
     let legacy = Profile::compile(json!({"hotkeys":{"finger_toggle":"M"},
         "bindings":{"A":{"kind":"tap","x":0.1,"y":0.1}}})).unwrap();
     assert!(!legacy.panels.enabled);
+}
+
+#[test]
+fn header_sampling_matches_full_frame_with_video_coordinates() {
+    let source = screenshot();
+    for width in [640, 960, 1278, 2336] {
+        let frame = imageops::resize(&source, width, source.height() * width / source.width(), FilterType::Triangle);
+        let height = panel::header_height(frame.width(), frame.height());
+        assert!(height < frame.height() / 3);
+        let header = imageops::crop_imm(&frame, 0, 0, frame.width(), height).to_image();
+        let detection = panel::detect_header(&header, frame.height());
+        let full = panel::detect(&frame);
+        assert!(detection.backpack);
+        assert_eq!(detection.close, full.close);
+        let [x, y] = detection.close.unwrap();
+        assert!((x - 1213.5 / 1278.).abs() < 0.008);
+        assert!((y - 33.5 / 590.).abs() < 0.012);
+    }
+}
+
+#[test]
+fn panel_key_enters_immediately_and_confirmation_preserves_a_drag_or_manual_mode() {
+    for vk in [0x09, 0x4d] {
+        for manual in [false, true] {
+            let mut h = Harness::new();
+            assert!(!h.input.finger);
+            let epoch = h.input.panel_sample(h.context).unwrap();
+            assert!(h.key(vk, true, 0.));
+            assert!(h.input.finger);
+            assert!(!h.input.wants_cursor_capture());
+            assert!(h.key(vk, true, 0.01));
+            assert!(h.key(vk, false, 0.02));
+            assert_eq!(h.downs().len(), 1);
+            if manual {
+                h.key(0xa4, true, 0.03);
+                h.key(0xa4, false, 0.04);
+            } else {
+                h.input.mouse_button("MOUSE_LEFT", true, [500, 500], h.context, 0.04).unwrap();
+            }
+            let detection = Detection { close: Some([0.95, 0.057]), backpack: vk == 0x09 };
+            // An image acquired before the key cannot confirm or undo this request.
+            h.input.observe_panel(detection, h.context, epoch, 0.045).unwrap();
+            assert!(h.input.panel.active.is_none());
+            h.observe(detection, 0.05);
+            assert!(h.input.panel.active.is_some());
+            assert_eq!(h.input.finger, !manual);
+            assert_eq!(h.input.mapping.touches.contains_key(&99), !manual);
+        }
+    }
+}
+
+#[test]
+fn esc_during_opening_is_deferred_once_then_closes_after_two_missing_samples() {
+    let mut h = Harness::new();
+    h.key(0x4d, true, 0.);
+    h.key(0x4d, false, 0.01);
+    assert!(h.key(0x1b, true, 0.02));
+    assert!(h.key(0x1b, true, 0.03));
+    assert!(h.key(0x1b, false, 0.04));
+    assert_eq!(h.downs().len(), 1);
+    h.observe(Detection { close: Some([0.95, 0.057]), backpack: false }, 0.06);
+    assert_eq!(h.downs().len(), 2);
+    assert!(h.input.finger);
+    h.observe(Detection::default(), 0.10);
+    assert!(h.input.finger);
+    h.observe(Detection::default(), 0.14);
+    assert!(!h.input.finger);
+    assert!(h.input.wants_cursor_capture());
+}
+
+#[test]
+fn unsuccessful_open_rolls_back_and_focus_cancels_deferred_close() {
+    for previous in [false, true] {
+        for manual in [false, true] {
+            let mut h = Harness::new();
+            h.input.finger = previous;
+            h.key(0x4d, true, 0.);
+            h.key(0x4d, false, 0.01);
+            if manual {
+                h.key(0xa4, true, 0.02);
+                h.key(0xa4, false, 0.03);
+            }
+            h.input.tick(h.context, 2.51).unwrap();
+            assert_eq!(h.input.finger, previous && !manual);
+            h.observe(Detection { close: Some([0.95, 0.057]), backpack: false }, 2.6);
+            assert!(h.input.panel.active.is_none());
+        }
+    }
+    let mut h = Harness::new();
+    h.key(0x4d, true, 0.);
+    h.key(0x4d, false, 0.01);
+    h.key(0x1b, true, 0.02);
+    h.key(0x1b, false, 0.03);
+    let epoch = h.input.panel_sample(h.context).unwrap();
+    h.input.gate(InputContext { foreground: false, ..h.context }).unwrap();
+    assert!(!h.input.finger);
+    h.input.gate(h.context).unwrap();
+    let detection = Detection { close: Some([0.95, 0.057]), backpack: false };
+    h.input.observe_panel(detection, h.context, epoch, 0.05).unwrap();
+    h.observe(detection, 0.06);
+    assert!(h.input.panel.active.is_none());
+    assert_eq!(h.downs().len(), 1);
+}
+
+#[test]
+fn m_tab_and_esc_each_close_either_panel_once() {
+    for open_key in [0x09, 0x4d] {
+        for close_key in [0x09, 0x4d, 0x1b] {
+            let mut h = Harness::new();
+            assert!(h.key(open_key, true, 0.));
+            assert!(h.key(open_key, false, 0.01));
+            let detection = Detection { close: Some([0.95, 0.057]), backpack: open_key == 0x09 };
+            h.observe(detection, 0.1);
+            assert!(h.input.panel.active.is_some());
+            assert!(h.key(close_key, true, 0.12));
+            assert!(h.key(close_key, true, 0.13));
+            assert!(h.key(close_key, false, 0.14));
+            assert_eq!(h.downs().len(), 2);
+            assert_eq!(h.downs().iter().filter(|point| point[0] == 0.95).count(), 1);
+            h.observe(Detection::default(), 0.16);
+            assert!(h.input.finger);
+            h.observe(Detection::default(), 0.20);
+            assert!(!h.input.finger);
+            assert!(h.input.wants_cursor_capture());
+        }
+    }
 }

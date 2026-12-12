@@ -38,8 +38,10 @@ impl Backend {
 }
 fn panel_monitor(input:Arc<Mutex<InputState>>,hooks:Arc<HookManager>,stop:Arc<AtomicBool>,log:Logger){
     let mut reported=false;
+    let mut next_sample=Instant::now();
     while !stop.load(Ordering::Acquire){
-        thread::sleep(Duration::from_millis(100));
+        thread::sleep(next_sample.saturating_duration_since(Instant::now()));
+        next_sample=Instant::now()+Duration::from_millis(40);
         if !hooks.active(){continue}
         let context=hooks.context();
         let snapshot={let input=input.lock().unwrap();input.panel_sample(context).zip(input.geometry.clone())};
@@ -47,10 +49,12 @@ fn panel_monitor(input:Arc<Mutex<InputState>>,hooks:Arc<HookManager>,stop:Arc<At
         let Some([x,y,w,h])=context.client else{continue};
         let Ok([left,top,width,height])=geometry.content_rect(w as f64,h as f64)else{continue};
         let started=Instant::now();
-        let frame=match crate::screen_capture::capture([x+left.round() as i32,y+top.round() as i32,width.round() as i32,height.round() as i32]){
+        let full_height=height.round() as u32;
+        let header_height=crate::panel::header_height(width.round() as u32,full_height);
+        let frame=match crate::screen_capture::capture([x+left.round() as i32,y+top.round() as i32,width.round() as i32,header_height as i32]){
             Ok(frame)=>{reported=false;frame},Err(error)=>{if !reported{log(format!("界面识别暂不可用：{error}；Alt 仍可手动切换"));reported=true;}continue}
         };
-        let detection=crate::panel::detect(&frame);
+        let detection=crate::panel::detect_header(&frame,full_height);
         // Never publish results from a moved, resized, unfocused or replaced preview.
         let current=hooks.context();
         if !current.foreground||current.client!=context.client||started.elapsed()>Duration::from_millis(350){continue}

@@ -7,7 +7,7 @@
 
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = $PSScriptRoot
-$ReleaseName = 'pccv1.1'
+$ReleaseName = 'pccv1.1.1'
 $BuildRoot = Join-Path $ProjectRoot '.build'
 $CargoTarget = if ([System.IO.Path]::IsPathRooted($TargetDir)) { $TargetDir } else { Join-Path $ProjectRoot $TargetDir }
 $Output = Join-Path $ProjectRoot "dist/$ReleaseName"
@@ -89,9 +89,10 @@ if (Test-Path -LiteralPath $Settings) {
 }
 Add-ReleaseFile (Join-Path $ProjectRoot '端游灵敏度对齐说明.md') '端游灵敏度对齐说明.md'
 Add-ReleaseFile (Join-Path $ProjectRoot "docs/releases/$ReleaseName.md") '更新说明.md'
+Add-ReleaseFile (Join-Path $ProjectRoot 'docs/panel-latency.md') '手指模式延迟优化.md'
 
 $Readme = @'
-pccv1.1 · USB Mapper 键鼠控制台（Rust 1.1.0）
+pccv1.1.1 · USB Mapper 键鼠控制台（Rust 1.1.1）
 
 运行环境：Windows 10/11 64 位，无需安装 Python 或 Rust。
 启动方式：解压后双击 pccv1.exe。请保留整个文件夹，tools 和 profiles 必须与 EXE 一起移动。
@@ -101,10 +102,12 @@ pccv1.1 · USB Mapper 键鼠控制台（Rust 1.1.0）
 3. 编辑键位、检查坐标，然后开启键鼠捕获。
 4. 按 F12 或 Ctrl+Alt+Q 释放键鼠。
 
-背包 / 地图：Tab 打开背包，M 打开地图，识别成功后自动进入手指模式。
+背包 / 地图：Tab 打开背包，M 打开地图，按下即进入手指模式，随后确认画面。
 默认方案已包含这两个点位；若游戏布局不同，可在按键编辑器中重新标定。
 地图目前共用背包截图的右上角 × 识别；地图关闭按钮外观不同时需要校准。
 Esc 点击当前已识别界面的 ×，画面确认关闭后退出手指模式、恢复视角控制。
+背包或地图打开时，M / Tab / Esc 都可关闭当前界面。
+开启动画期间提前按 Esc 也会记录关闭动作，识别到 × 后执行一次。
 Alt 可在界面内手动切换；关闭失败时保持当前模式，松开 Esc 后可重试。
 自动识别开关位于按键编辑器。仅在镜像前台且已开始捕获时生效。
 

@@ -87,9 +87,9 @@ if (Test-Path -LiteralPath $Settings) {
     $ReleaseSettings | ConvertTo-Json -Depth 20 | Set-Content -LiteralPath $ReleaseSettingsPath -Encoding UTF8
     Add-ReleaseFile $ReleaseSettingsPath 'user-data/settings.json'
 }
-Add-ReleaseFile (Join-Path $ProjectRoot '端游灵敏度对齐说明.md') '端游灵敏度对齐说明.md'
+Add-ReleaseFile (Join-Path $ProjectRoot 'docs/sensitivity.md') '端游灵敏度对齐说明.md'
 Add-ReleaseFile (Join-Path $ProjectRoot "docs/releases/$ReleaseName.md") '更新说明.md'
-Add-ReleaseFile (Join-Path $ProjectRoot 'docs/panel-latency.md') '手指模式延迟优化.md'
+Add-ReleaseFile (Join-Path $ProjectRoot 'docs/panel-assist.md') '背包地图操作说明.md'
 
 $Readme = @'
 pccv1.1.1 · USB Mapper 键鼠控制台（Rust 1.1.1）

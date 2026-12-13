@@ -1,20 +1,30 @@
-﻿__pycache__/
-*.py[cod]
-.venv/
-venv/
+# Build output and local releases
 .build/
-.build-venv/
-.adb-tmp/
 build/
 dist/
+target/
+/pccv*/
+/pccv*.zip
+
+# Local settings, profiles, logs, and backups
 user-data/
+.adb-tmp/
 *.log
+*.log.*
+*.bak
+*.before-*.json
+*.corrupt-*
 .env
 .env.*
 !.env.example
-pccv1/
-pccv1.zip
-pccv1.1/
-pccv1.1.1/
-pccc-rs/target/
-pccc-rs/dist/
+
+# Retired implementations and temporary review material
+/pccc-rs/
+/review/
+/tools/platform-tools/
+/tools/*.zip
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.build-venv/

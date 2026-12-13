@@ -1,6 +1,6 @@
 # 端游灵敏度对齐
 
-主窗口「鼠标灵敏度」旁新增「端游灵敏度对齐」，提供「三角洲行动 / Delta Force（实测校准）」和「自定义端游（实测校准）」。重启控制器后可见。
+主窗口「鼠标灵敏度」旁的「端游灵敏度对齐」提供「三角洲行动 / Delta Force（实测校准）」和「自定义端游（实测校准）」。
 
 此版本匹配的是**水平转一圈需要的鼠标移动距离（cm/360°）**。先完成一次实测，之后可在窗口中输入想使用的端游灵敏度数值。它不包含已验证的三角洲官方 yaw 常数，也不自动修改手机游戏的设置。
 
@@ -40,7 +40,7 @@
 - 触屏存在速度加速、非线性响应或过快输入丢失时，一次比例校准只能对齐测量附近的速度。建议用常用甩枪速度复核快慢两种移动，先关闭游戏里的加速选项。
 - 未在用户的端游与手机实机上验证误差。自动化检查验证数学换算、原始位移到触摸输出、窗口交互及方案保存行为。
 
-## 实现与验证
+## 换算关系
 
 换算关系：
 
@@ -51,16 +51,6 @@ new_x = base_x × factor
 new_y = base_y × factor
 ```
 
-校准数据随现有方案保存在 `mouse.desktop_alignment` 中；执行仍使用原有 `sensitivity_x / sensitivity_y` 通路。未修改默认用户方案或鼠标系统设置。
-
-运行：
-
-```powershell
-python -m unittest -q test_sensitivity test_mapping test_profile_sessions test_editor_geometry test_gui_smoke
-```
-
-最终验证：`python -m unittest discover -q`，383 项全部通过。旧 GUI 测试在销毁窗口时仍输出部分 `after` 回调清理日志，退出码为 0。
-
-测试环境说明：受限进程创建的部分临时目录缺少后续写入权限；使用 `diagnose-windows-sandbox-acl` 检查后，结论为 `NOT_THIS_CLASS`，没有修改任何文件权限，也无恢复命令。最终测试通过已获准的放宽权限进程运行，测试数据仅在项目内创建和清理。
+校准数据随方案保存在 `mouse.desktop_alignment` 中；执行使用 `sensitivity_x / sensitivity_y` 通路，不修改鼠标系统设置。
 
 资料依据：[Aimlabs 官方灵敏度转换器](https://aimlabs.com/mouse-sensitivity-converter) 使用 cm/360 表达游戏间转向距离；[Aimlabs Patch 1.39](https://aimlabs.com/articles/aimlabs/aimlabs-pc-update-new-game-profiles-shot-vision-and-more/) 列出 Delta Force 游戏配置。其公开页面未列出 Delta Force 专用换算表，本实现采用用户实测。

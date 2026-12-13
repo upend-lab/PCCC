@@ -1,0 +1,146 @@
+{
+  "schema": "pc-controller.profile",
+  "version": 1,
+  "name": "王者荣耀 · LOL 模式",
+  "screen": {
+    "orientation": "landscape",
+    "notes": "仿 LOL 操作：右键点击/按住移动，S 停止移动，Q/W/E 指向智能施法（按住瞄准松手释放，右键或 Esc 取消），F 方向瞬发闪现，D 恢复，B 回城，SPACE 普攻，A 补刀，C 推塔，1/2/3 升级技能，4/5 快捷买装，P 商店，TAB 战绩，左键自由点击界面与小地图。可在按键编辑器按自己设备微调位置。"
+  },
+  "mouse": {
+    "origin": [0.5, 0.5],
+    "sensitivity": 0.0003,
+    "bounds": [0.1, 0.1, 0.9, 0.9],
+    "look": false,
+    "look_lock": false,
+    "pointer_click": false
+  },
+  "moba": {
+    "enabled": true,
+    "hero_center": [0.5, 0.52],
+    "joystick_center": [0.135, 0.785],
+    "joystick_radius": [0.065, 0.145],
+    "move_sec_per_unit": 1.65,
+    "deadzone": 0.025,
+    "stop_key": "S",
+    "cancel_point": [0.895, 0.165],
+    "clip_cursor": true,
+    "right_click_cancel_skill": true
+  },
+  "bindings": {
+    "Q": {
+      "kind": "skill",
+      "x": 0.745,
+      "y": 0.845,
+      "skill_radius": 0.15,
+      "skill_range": 0.45,
+      "quick_cast": false,
+      "drag_ms": 45.0
+    },
+    "W": {
+      "kind": "skill",
+      "x": 0.795,
+      "y": 0.675,
+      "skill_radius": 0.15,
+      "skill_range": 0.45,
+      "quick_cast": false,
+      "drag_ms": 45.0
+    },
+    "E": {
+      "kind": "skill",
+      "x": 0.88,
+      "y": 0.565,
+      "skill_radius": 0.15,
+      "skill_range": 0.45,
+      "quick_cast": false,
+      "drag_ms": 45.0
+    },
+    "R": {
+      "kind": "tap",
+      "x": 0.74,
+      "y": 0.655
+    },
+    "D": {
+      "kind": "tap",
+      "x": 0.615,
+      "y": 0.865
+    },
+    "F": {
+      "kind": "skill",
+      "x": 0.678,
+      "y": 0.865,
+      "skill_radius": 0.12,
+      "skill_range": 0.0,
+      "quick_cast": true,
+      "drag_ms": 45.0
+    },
+    "B": {
+      "kind": "tap",
+      "x": 0.55,
+      "y": 0.865
+    },
+    "SPACE": {
+      "kind": "tap",
+      "x": 0.882,
+      "y": 0.83
+    },
+    "A": {
+      "kind": "tap",
+      "x": 0.81,
+      "y": 0.865
+    },
+    "C": {
+      "kind": "tap",
+      "x": 0.912,
+      "y": 0.665
+    },
+    "1": {
+      "kind": "tap",
+      "x": 0.705,
+      "y": 0.745
+    },
+    "2": {
+      "kind": "tap",
+      "x": 0.755,
+      "y": 0.565
+    },
+    "3": {
+      "kind": "tap",
+      "x": 0.835,
+      "y": 0.455
+    },
+    "4": {
+      "kind": "tap",
+      "x": 0.87,
+      "y": 0.24
+    },
+    "5": {
+      "kind": "tap",
+      "x": 0.87,
+      "y": 0.36
+    },
+    "P": {
+      "kind": "tap",
+      "x": 0.925,
+      "y": 0.125
+    },
+    "TAB": {
+      "kind": "tap",
+      "x": 0.77,
+      "y": 0.08
+    },
+    "G": {
+      "kind": "tap",
+      "x": 0.945,
+      "y": 0.345
+    }
+  },
+  "hotkeys": {
+    "finger_toggle": "F5"
+  },
+  "touch_motion": {
+    "tap_ms": 32.0,
+    "joystick_ms": 35.0,
+    "look_lift_ms": 12.0,
+    "look_idle_ms": 140.0
+  }
+}

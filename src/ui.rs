@@ -717,20 +717,28 @@ impl App {
             });
 
             ui.add_space(10.);
-            ui.label(
-                RichText::new("背包自动释放鼠标，Esc 关闭已识别的背包 / 地图；Alt 手动接管。")
-                    .size(12.0)
-                    .color(MUTED),
-            );
-            if !self.profile.bindings.contains_key(&self.profile.panels.map_key) {
-                ui.add_space(4.);
+            if self.profile.is_moba() {
                 ui.label(
-                    RichText::new(
-                        "地图 M 尚未标定：打开按键编辑器 → 设置地图按钮 · M → 点击游戏地图按钮 → 保存。",
-                    )
-                    .size(12.0)
-                    .color(DANGER),
+                    RichText::new("LOL / MOBA 模式：右键移动（按住跟手 / 单点行走），S 急停，Q/W/E 指向施法（右键或 Esc 取消），F 方向闪现，左键点 UI 与小地图，Alt 切换纯手指模式。")
+                        .size(12.0)
+                        .color(MUTED),
                 );
+            } else {
+                ui.label(
+                    RichText::new("背包自动释放鼠标，Esc 关闭已识别的背包 / 地图；Alt 手动接管。")
+                        .size(12.0)
+                        .color(MUTED),
+                );
+                if !self.profile.bindings.contains_key(&self.profile.panels.map_key) {
+                    ui.add_space(4.);
+                    ui.label(
+                        RichText::new(
+                            "地图 M 尚未标定：打开按键编辑器 → 设置地图按钮 · M → 点击游戏地图按钮 → 保存。",
+                        )
+                        .size(12.0)
+                        .color(DANGER),
+                    );
+                }
             }
         });
 
@@ -1011,6 +1019,10 @@ impl App {
             (
                 "05  键位与灵敏度",
                 "打开按键编辑器调整按键与摇杆位置；「鼠标灵敏度」「端游灵敏度对齐」「触控手感」可分别精调。修改投屏画质后点「重启镜像」即可立即生效。",
+            ),
+            (
+                "06  王者荣耀 · LOL 模式",
+                "在方案下拉框选择「王者荣耀 · LOL 模式」或用模板新建：右键按住/单点移动，S 急停，Q/W/E 按住瞄准松手释放（右键或 Esc 取消施法），F 鼠标方向瞬发闪现，D 恢复，B 回城，SPACE 普攻，A 补刀，C 推塔，左键直接点击商店与拖动小地图。",
             ),
         ] {
             card_frame().show(ui, |ui| {
@@ -1392,6 +1404,8 @@ impl eframe::App for App {
 
         let (badge_text, badge_bg, badge_fg) = if busy {
             ("●  处理中", ACCENT_SOFT, ACCENT)
+        } else if capturing && self.profile.is_moba() && !finger {
+            ("●  MOBA 捕获中", SUCCESS_SOFT, SUCCESS)
         } else if capturing {
             ("●  捕获中", SUCCESS_SOFT, SUCCESS)
         } else if connected {

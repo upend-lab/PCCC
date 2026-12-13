@@ -22,6 +22,9 @@ fn object(value:&Value,name:&str)->Result<Map<String,Value>>{value.as_object().c
 fn value_key(value:Option<&Value>,default:&str)->Result<String>{match value{Some(v)=>normalize_key(v.as_str().context("键名必须是字符串")?),None=>normalize_key(default)}}
 fn default_kind()->String{"tap".into()}
 fn default_hz()->f64{8.}
+fn default_skill_radius()->f64{0.15}
+fn default_skill_range()->f64{0.45}
+fn default_drag_ms()->f64{45.}
 #[derive(Clone,Debug,Deserialize,Serialize)]
 pub struct Binding {
     #[serde(default="default_kind")] pub kind:String,
@@ -29,8 +32,64 @@ pub struct Binding {
     #[serde(default)]pub to_x:f64,#[serde(default)]pub to_y:f64,
     #[serde(default)]pub jitter:f64,#[serde(default="default_hz")]pub jitter_hz:f64,
     #[serde(default)]pub tap_ms:Option<f64>,
+    #[serde(default="default_skill_radius")]pub skill_radius:f64,
+    #[serde(default="default_skill_range")]pub skill_range:f64,
+    #[serde(default)]pub quick_cast:bool,
+    #[serde(default="default_drag_ms")]pub drag_ms:f64,
 }
 impl Binding {pub fn position(&self)->[f64;2]{[self.x,self.y]}}
+#[derive(Clone,Debug,Deserialize,Serialize,PartialEq)]
+#[serde(default)]
+pub struct MobaSettings {
+    pub enabled:bool,
+    pub hero_center:[f64;2],
+    pub joystick_center:[f64;2],
+    pub joystick_radius:[f64;2],
+    pub move_sec_per_unit:f64,
+    pub deadzone:f64,
+    pub stop_key:String,
+    pub cancel_point:[f64;2],
+    pub clip_cursor:bool,
+    pub right_click_cancel_skill:bool,
+}
+impl Default for MobaSettings {
+    fn default()->Self {
+        Self {
+            enabled:false,
+            hero_center:[0.5,0.52],
+            joystick_center:[0.135,0.785],
+            joystick_radius:[0.065,0.145],
+            move_sec_per_unit:1.65,
+            deadzone:0.025,
+            stop_key:"S".into(),
+            cancel_point:[0.895,0.165],
+            clip_cursor:true,
+            right_click_cancel_skill:true,
+        }
+    }
+}
+impl MobaSettings {
+    pub fn validate(mut self,toggle:&str,bindings:&Map<String,Value>,modifier_keys:&[String])->Result<Self> {
+        for (name,point) in [("moba.hero_center",self.hero_center),("moba.joystick_center",self.joystick_center),("moba.cancel_point",self.cancel_point)] {
+            ensure!(point.iter().all(|v|v.is_finite()&&(0. ..=1.).contains(v)),"{name} 必须位于 0..1");
+        }
+        ensure!(self.joystick_radius.iter().all(|v|v.is_finite()&&*v>0.&&*v<=0.5),"moba.joystick_radius 必须为 (0, 0.5] 的正数");
+        ensure!(self.move_sec_per_unit.is_finite()&&(0. ..=10.).contains(&self.move_sec_per_unit),"moba.move_sec_per_unit 必须位于 0..10");
+        ensure!(self.deadzone.is_finite()&&(0. ..=0.25).contains(&self.deadzone),"moba.deadzone 必须位于 0..0.25");
+        let trimmed=self.stop_key.trim();
+        if trimmed.is_empty() {
+            self.stop_key.clear();
+        } else {
+            let key=normalize_key(trimmed)?;
+            ensure!(!RESERVED.contains(&key.as_str())&&!key.starts_with("MOUSE_")&&!conflicts(&key,toggle),"MOBA 停止键 {key} 不能使用保留键、鼠标键或与手指模式热键冲突");
+            if self.enabled {
+                ensure!(!bindings.keys().chain(modifier_keys).any(|other|conflicts(&key,other)),"MOBA 停止键 {key} 与已有按键冲突");
+            }
+            self.stop_key=key;
+        }
+        Ok(self)
+    }
+}
 #[derive(Clone,Debug,Deserialize)]
 #[serde(default)]
 pub struct Mouse {
@@ -46,7 +105,7 @@ pub struct Modifier {pub key:String,pub scale:f64}
 #[derive(Clone,Debug,Default,Deserialize)]
 pub struct JoystickOptions {pub opposite:String, pub auto_sprint:Option<Sprint>,pub radius_modifier:Option<Modifier>,pub walk_modifier:Option<Modifier>}
 #[derive(Clone,Debug)]
-pub struct Profile {pub value:Value,pub bindings:BTreeMap<String,Binding>,pub mouse:Mouse,pub options:JoystickOptions,pub motion:TouchMotion,pub toggle:String,pub panels:crate::panel::PanelSettings}
+pub struct Profile {pub value:Value,pub bindings:BTreeMap<String,Binding>,pub mouse:Mouse,pub options:JoystickOptions,pub motion:TouchMotion,pub toggle:String,pub panels:crate::panel::PanelSettings,pub moba:Option<MobaSettings>}
 impl Profile {
     pub fn compile(value:Value)->Result<Self>{
         let mut result=object(&value,"profile")?;
@@ -74,7 +133,8 @@ impl Profile {
             let mut options=object(result.get("joystick_options").unwrap_or(&json!({})),"joystick_options")?;
             options.insert("opposite".into(),group.get("opposite").cloned().unwrap_or(json!("cancel")));result.insert("joystick_options".into(),options.into());
         }
-        ensure!(!bindings.is_empty(),"profile 必须包含非空 bindings 或 joystick 对象");
+        let moba_enabled_hint=result.get("moba").and_then(Value::as_object).and_then(|m|m.get("enabled")).and_then(Value::as_bool).unwrap_or(false);
+        ensure!(!bindings.is_empty()||moba_enabled_hint,"profile 必须包含非空 bindings 或 joystick 对象");
         let hotkeys=object(result.get("hotkeys").unwrap_or(&json!({})),"hotkeys")?;
         ensure!(hotkeys.keys().all(|k|k=="finger_toggle"),"hotkeys 仅支持 finger_toggle");
         let toggle=value_key(hotkeys.get("finger_toggle"),"F5")?;
@@ -85,9 +145,16 @@ impl Profile {
             ensure!(!RESERVED.contains(&key.as_str()),"{key} 是系统保留键；请使用 F4 等普通键");ensure!(!conflicts(key,&toggle),"{key} 与 finger_toggle 热键冲突");
             let b=binding.as_object_mut().with_context(||format!("{key} 的绑定必须是对象"))?;
             let kind=b.get("kind").and_then(Value::as_str).unwrap_or(if b.contains_key("kind"){""}else{"tap"}).to_owned();
-            ensure!(["tap","hold","joystick"].contains(&kind.as_str()),"{key} 的 kind 不支持");b.insert("kind".into(),kind.clone().into());
+            ensure!(["tap","hold","joystick","skill"].contains(&kind.as_str()),"{key} 的 kind 不支持");b.insert("kind".into(),kind.clone().into());
             let x=number(b.get("x"),&format!("{key}.x"),0.,1.)?;let y=number(b.get("y"),&format!("{key}.y"),0.,1.)?;
             if kind=="joystick" {let tx=number(b.get("to_x"),"to_x",0.,1.)?;let ty=number(b.get("to_y"),"to_y",0.,1.)?;ensure!([x,y]!=[tx,ty],"{key} 摇杆方向位移必须大于零");ensure!(center.is_none_or(|c|c==[x,y]),"摇杆方向中心不一致");center=Some([x,y]);}
+            if kind=="skill" {
+                let sr=number(b.get("skill_radius").or(Some(&json!(default_skill_radius()))),&format!("{key}.skill_radius"),0.01,0.5)?;
+                let rng=number(b.get("skill_range").or(Some(&json!(default_skill_range()))),&format!("{key}.skill_range"),0.,2.)?;
+                let qc=b.get("quick_cast").cloned().unwrap_or(json!(false));ensure!(qc.is_boolean(),"{key}.quick_cast 必须是布尔值");
+                let dm=number(b.get("drag_ms").or(Some(&json!(default_drag_ms()))),&format!("{key}.drag_ms"),0.,250.)?;
+                b.insert("skill_radius".into(),json!(sr));b.insert("skill_range".into(),json!(rng));b.insert("quick_cast".into(),qc);b.insert("drag_ms".into(),json!(dm));
+            }
             for (field,min,max) in [("jitter",0.,0.2),("jitter_hz",1.,60.),("tap_ms",0.,250.)]{if b.contains_key(field){number(b.get(field),field,min,max)?;}}
         }
         let raw_options=object(result.get("joystick_options").unwrap_or(&json!({})),"joystick_options")?;
@@ -118,14 +185,29 @@ impl Profile {
         for name in ["look","look_lock","pointer_click","invert_x","invert_y"]{ensure!(mouse.get(name).is_none_or(Value::is_boolean),"mouse.{name} 必须是布尔值");}
         if mouse.contains_key("desktop_alignment") {match DesktopAlignment::active(&Value::Object(mouse.clone()))? {Some(a)=>{mouse.insert("desktop_alignment".into(),serde_json::to_value(a)?);},None=>{mouse.remove("desktop_alignment");}}}
         mouse.insert("origin".into(),json!([ox,oy]));mouse.insert("bounds".into(),json!(bounds));
+        let moba=if let Some(raw_moba)=result.get("moba").cloned() {
+            if raw_moba.is_null() {
+                result.remove("moba");
+                None
+            } else {
+                ensure!(raw_moba.is_object(),"moba 参数须为对象");
+                let parsed:MobaSettings=serde_json::from_value(raw_moba)?;
+                let validated=parsed.validate(&toggle,&bindings,&modifier_keys)?;
+                result.insert("moba".into(),serde_json::to_value(&validated)?);
+                Some(validated)
+            }
+        } else {
+            None
+        };
         result.insert("bindings".into(),Value::Object(bindings));result.insert("joystick_options".into(),options);result.insert("mouse".into(),Value::Object(mouse));
         let value=Value::Object(result);
         let bindings:BTreeMap<String,Binding>=value["bindings"].as_object().unwrap().iter().map(|(key,binding)|{let mut typed=binding.clone();if typed["kind"]!="joystick" {let typed=typed.as_object_mut().unwrap();typed.remove("to_x");typed.remove("to_y");}Ok((key.clone(),serde_json::from_value(typed)?))}).collect::<Result<_>>()?;
         let panels=if let Some(settings)=value.get("panel_assist"){serde_json::from_value::<crate::panel::PanelSettings>(settings.clone())?.validate(&toggle)?}else{let mut panels=crate::panel::PanelSettings::default();panels.enabled=![&panels.map_key,&panels.backpack_key].iter().any(|key|conflicts(key,&toggle));panels};
-        Ok(Self{bindings,mouse:serde_json::from_value(value["mouse"].clone())?,options:serde_json::from_value(value["joystick_options"].clone())?,motion,toggle,value,panels})
+        Ok(Self{bindings,mouse:serde_json::from_value(value["mouse"].clone())?,options:serde_json::from_value(value["joystick_options"].clone())?,motion,toggle,value,panels,moba})
     }
     pub fn load(path:&std::path::Path)->Result<Self>{Self::compile(serde_json::from_slice(&std::fs::read(path).with_context(||format!("无法读取配置 {}",path.display()))?)?)}
-    pub fn resolve_key(&self,name:&str)->Option<String>{let name=normalize_key(name).ok()?;let found=|n:&str|self.bindings.contains_key(n)||self.options.radius_modifier.as_ref().is_some_and(|m|m.key==n)||self.options.walk_modifier.as_ref().is_some_and(|m|m.key==n);if found(&name){Some(name)}else{generic_key(&name).filter(|g|found(g)).map(str::to_owned)}}
+    pub fn is_moba(&self)->bool{self.moba.as_ref().is_some_and(|m|m.enabled)}
+    pub fn resolve_key(&self,name:&str)->Option<String>{let name=normalize_key(name).ok()?;let found=|n:&str|self.bindings.contains_key(n)||self.options.radius_modifier.as_ref().is_some_and(|m|m.key==n)||self.options.walk_modifier.as_ref().is_some_and(|m|m.key==n)||self.moba.as_ref().filter(|m|m.enabled&&!m.stop_key.is_empty()).is_some_and(|m|m.stop_key==n);if found(&name){Some(name)}else{generic_key(&name).filter(|g|found(g)).map(str::to_owned)}}
     pub fn name(&self)->&str{self.value["name"].as_str().unwrap_or("未命名方案")}
     pub fn with_value(&self,operation:impl FnOnce(&mut Value))->Result<Self>{let mut value=self.value.clone();operation(&mut value);Self::compile(value)}
     pub fn set_binding(&self,key:&str,binding:Value)->Result<Self>{let key=normalize_key(key)?;self.with_value(|v|{v["bindings"][&key]=binding;})}
@@ -135,6 +217,7 @@ impl Profile {
 
 pub const DEFAULT_PROFILE_JSON: &str = include_str!("../profiles/default.json");
 pub const DESKTOP_PROFILE_JSON: &str = include_str!("../profiles/desktop.json");
+pub const MOBA_HOK_PROFILE_JSON: &str = include_str!("../profiles/moba_hok.json");
 pub const BLANK_LANDSCAPE_PROFILE_JSON: &str = r#"{
   "schema": "pc-controller.profile",
   "version": 1,
@@ -161,14 +244,16 @@ pub const BLANK_LANDSCAPE_PROFILE_JSON: &str = r#"{
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ProfileTemplate {
     FpsDefault,
+    MobaLol,
     DesktopPointer,
     BlankLandscape,
     CloneCurrent,
 }
 
 impl ProfileTemplate {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 5] = [
         Self::FpsDefault,
+        Self::MobaLol,
         Self::DesktopPointer,
         Self::BlankLandscape,
         Self::CloneCurrent,
@@ -177,6 +262,7 @@ impl ProfileTemplate {
     pub fn label(self) -> &'static str {
         match self {
             Self::FpsDefault => "横屏 FPS 标准模板（含摇杆与常用键）",
+            Self::MobaLol => "王者荣耀 · LOL 模式（右键移动 + QWE 指向施法）",
             Self::DesktopPointer => "桌面指针模板（鼠标当手指 + WASD）",
             Self::BlankLandscape => "精简横屏模板（仅基础视角与 WASD 摇杆）",
             Self::CloneCurrent => "复制当前方案（保留现有键位微调）",
@@ -186,6 +272,7 @@ impl ProfileTemplate {
     pub fn build_value(self, current: &Value) -> Result<Value> {
         let raw = match self {
             Self::FpsDefault => DEFAULT_PROFILE_JSON,
+            Self::MobaLol => MOBA_HOK_PROFILE_JSON,
             Self::DesktopPointer => DESKTOP_PROFILE_JSON,
             Self::BlankLandscape => BLANK_LANDSCAPE_PROFILE_JSON,
             Self::CloneCurrent => return Ok(current.clone()),

@@ -2,7 +2,7 @@
 use std::{cell::RefCell,ptr::{null,null_mut},sync::{Arc,Mutex,OnceLock,atomic::{AtomicBool,AtomicIsize,AtomicU32,Ordering}},thread,time::Duration};
 use anyhow::{Result,anyhow,ensure};
 use windows_sys::Win32::{Foundation::{HWND,LPARAM,LRESULT,WPARAM,POINT,RECT},Graphics::Gdi::ClientToScreen,System::{LibraryLoader::GetModuleHandleW,Threading::{AttachThreadInput,GetCurrentThreadId}},UI::{HiDpi::{SetProcessDpiAwarenessContext,DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2},Input::{GetRawInputData,RegisterRawInputDevices,RAWINPUT,RAWINPUTDEVICE,RAWINPUTHEADER,RID_INPUT,RIDEV_INPUTSINK,RIDEV_REMOVE,MOUSE_MOVE_ABSOLUTE},Input::KeyboardAndMouse::GetAsyncKeyState,WindowsAndMessaging::*}};
-use crate::{device::Logger,input::{InputState,InputContext},monotonic};
+use crate::{device::Logger,input::{CursorCaptureMode,InputContext,InputState},monotonic};
 fn wide(s:&str)->Vec<u16>{s.encode_utf16().chain(Some(0)).collect()}
 pub fn enable_dpi(){unsafe{SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);}}
 pub fn foreground(hwnd:isize)->bool{hwnd!=0&&unsafe{IsWindow(hwnd as HWND)!=0&&GetForegroundWindow()==hwnd as HWND}}
@@ -40,20 +40,46 @@ unsafe extern "system" fn keyboard_proc(code:i32,wp:WPARAM,lp:LPARAM)->LRESULT {
 }
 fn mouse_name(message:u32,data:u32)->Option<(&'static str,bool)>{let down=matches!(message,WM_LBUTTONDOWN|WM_RBUTTONDOWN|WM_MBUTTONDOWN|WM_XBUTTONDOWN);let name=match message{WM_LBUTTONDOWN|WM_LBUTTONUP=>"MOUSE_LEFT",WM_RBUTTONDOWN|WM_RBUTTONUP=>"MOUSE_RIGHT",WM_MBUTTONDOWN|WM_MBUTTONUP=>"MOUSE_MIDDLE",WM_XBUTTONDOWN|WM_XBUTTONUP=>if data>>16==1{"MOUSE_4"}else{"MOUSE_5"},_=>return None};Some((name,down))}
 unsafe extern "system" fn mouse_proc(code:i32,wp:WPARAM,lp:LPARAM)->LRESULT {
-    let outcome=std::panic::catch_unwind(||{if code<0{return None}let shared=active()?;if shared.stopped.load(Ordering::Acquire){return None}let data=unsafe{&*(lp as *const MSLLHOOKSTRUCT)};let context=shared.context();let mut input=shared.input.lock().ok()?;let result=if wp as u32==WM_MOUSEMOVE {if input.raw_ready&&input.raw_relative&&!input.finger&&!input.mapping.profile.mouse.pointer_click{Ok(false)}else{input.mouse_move([data.pt.x,data.pt.y],context,monotonic()).map(|_|false)}}else if wp as u32==WM_MOUSEWHEEL{input.wheel((data.mouseData>>16) as u16 as i16 as i32,context,monotonic())}else if let Some((name,down))=mouse_name(wp as u32,data.mouseData){input.mouse_button(name,down,[data.pt.x,data.pt.y],context,monotonic())}else{Ok(false)};drop(input);match result{Ok(swallow)=>Some(swallow),Err(e)=>{shared.fail(e);None}}});
+    let outcome=std::panic::catch_unwind(||{if code<0{return None}let shared=active()?;if shared.stopped.load(Ordering::Acquire){return None}let data=unsafe{&*(lp as *const MSLLHOOKSTRUCT)};let context=shared.context();let mut input=shared.input.lock().ok()?;let result=if wp as u32==WM_MOUSEMOVE {if input.raw_ready&&input.raw_relative&&!input.finger&&!input.mapping.profile.mouse.pointer_click&&!input.mapping.profile.is_moba(){Ok(false)}else{input.mouse_move([data.pt.x,data.pt.y],context,monotonic()).map(|_|false)}}else if wp as u32==WM_MOUSEWHEEL{input.wheel((data.mouseData>>16) as u16 as i16 as i32,context,monotonic())}else if let Some((name,down))=mouse_name(wp as u32,data.mouseData){input.mouse_button(name,down,[data.pt.x,data.pt.y],context,monotonic())}else{Ok(false)};drop(input);match result{Ok(swallow)=>Some(swallow),Err(e)=>{shared.fail(e);None}}});
     match outcome{Ok(Some(true))=>1,Err(_)=>{if let Some(shared)=active(){shared.fail("鼠标回调异常");}unsafe{CallNextHookEx(null_mut(),code,wp,lp)}},_=>unsafe{CallNextHookEx(null_mut(),code,wp,lp)}}
 }
 #[derive(Default)]
-struct CursorCapture {owner:u32,target:u32,hide_count:u32,clip:Option<RECT>,old_clip:Option<RECT>,captured:bool}
+struct CursorCapture {owner:u32,target:u32,hide_count:u32,clip:Option<RECT>,old_clip:Option<RECT>,mode:CursorCaptureMode}
 fn same_rect(a:&RECT,b:&RECT)->bool{a.left==b.left&&a.top==b.top&&a.right==b.right&&a.bottom==b.bottom}
 impl CursorCapture {
-    fn release(&mut self){unsafe{if let Some(clip)=&self.clip{let mut current=RECT::default();if GetClipCursor(&mut current)!=0&&(!same_rect(&current,clip)||ClipCursor(self.old_clip.as_ref().map_or(null(),|r|r))!=0){self.clip=None;self.old_clip=None;}}for _ in 0..self.hide_count{ShowCursor(1);}self.hide_count=0;if self.target!=0&&self.target!=self.owner{AttachThreadInput(self.owner,self.target,0);}self.target=0;self.captured=false;}}
-    fn capture(&mut self,hwnd:isize,geometry:Option<[i32;4]>)->bool{let Some([x,y,w,h])=geometry else{return false};let rect=RECT{left:x,top:y,right:x+w,bottom:y+h};unsafe{if self.captured{if self.clip.as_ref().is_some_and(|c|same_rect(c,&rect)){return true}if ClipCursor(&rect)!=0{self.clip=Some(rect);return true}return false}if self.clip.is_some(){self.release();if self.clip.is_some(){return false}}if !foreground(hwnd){return false}let target=GetWindowThreadProcessId(hwnd as HWND,null_mut());if target==0||(target!=self.owner&&AttachThreadInput(self.owner,target,1)==0){return false}self.target=target;let mut hidden=false;for _ in 0..32{self.hide_count+=1;if ShowCursor(0)<0{hidden=true;break}}if !hidden{self.release();return false}let mut old=RECT::default();if GetClipCursor(&mut old)==0{self.release();return false}self.old_clip=Some(old);self.clip=Some(rect);if ClipCursor(&rect)==0{self.release();return false}self.captured=true;true}}
+    fn release(&mut self){unsafe{if let Some(clip)=&self.clip{let mut current=RECT::default();if GetClipCursor(&mut current)!=0&&(!same_rect(&current,clip)||ClipCursor(self.old_clip.as_ref().map_or(null(),|r|r))!=0){self.clip=None;self.old_clip=None;}}for _ in 0..self.hide_count{ShowCursor(1);}self.hide_count=0;if self.target!=0&&self.target!=self.owner{AttachThreadInput(self.owner,self.target,0);}self.target=0;self.mode=CursorCaptureMode::None;}}
+    fn apply(&mut self,mode:CursorCaptureMode,hwnd:isize,geometry:Option<[i32;4]>)->bool{
+        if mode==CursorCaptureMode::None{self.release();return false}
+        let Some([x,y,w,h])=geometry else{self.release();return false};
+        let rect=RECT{left:x,top:y,right:x+w,bottom:y+h};
+        unsafe{
+            if self.mode==mode{
+                if self.clip.as_ref().is_some_and(|c|same_rect(c,&rect)){return true}
+                if ClipCursor(&rect)!=0{self.clip=Some(rect);return true}
+                return false
+            }
+            if self.mode!=CursorCaptureMode::None||self.clip.is_some(){self.release();if self.clip.is_some(){return false}}
+            if !foreground(hwnd){return false}
+            if mode==CursorCaptureMode::HideAndClip{
+                let target=GetWindowThreadProcessId(hwnd as HWND,null_mut());
+                if target==0||(target!=self.owner&&AttachThreadInput(self.owner,target,1)==0){return false}
+                self.target=target;
+                let mut hidden=false;
+                for _ in 0..32{self.hide_count+=1;if ShowCursor(0)<0{hidden=true;break}}
+                if !hidden{self.release();return false}
+            }
+            let mut old=RECT::default();
+            if GetClipCursor(&mut old)==0{self.release();return false}
+            self.old_clip=Some(old);self.clip=Some(rect);
+            if ClipCursor(&rect)==0{self.release();return false}
+            self.mode=mode;true
+        }
+    }
 }
 thread_local!{static CURSOR:RefCell<CursorCapture>=RefCell::new(CursorCapture::default());}
 unsafe extern "system" fn raw_window(hwnd:HWND,message:u32,wp:WPARAM,lp:LPARAM)->LRESULT {
     let outcome=std::panic::catch_unwind(||{let Some(shared)=active()else{return};if message==WM_INPUT{let mut raw=RAWINPUT::default();let mut size=std::mem::size_of::<RAWINPUT>() as u32;let read=unsafe{GetRawInputData(lp as _,RID_INPUT,&mut raw as *mut _ as _,&mut size,std::mem::size_of::<RAWINPUTHEADER>() as u32)};if read==std::mem::size_of::<RAWINPUT>() as u32&&raw.header.dwSize==read&&raw.header.dwType==0{let mouse=unsafe{raw.data.mouse};let relative=mouse.usFlags&MOUSE_MOVE_ABSOLUTE==0;let result={let mut input=shared.input.lock().unwrap();input.raw_relative=relative;if relative&&(mouse.lLastX!=0||mouse.lLastY!=0){input.raw_mouse(mouse.lLastX,mouse.lLastY,shared.context(),monotonic())}else{Ok(())}};if let Err(e)=result{shared.fail(e);}}}
-        if message==WM_TIMER {let context=shared.context();let wants={let mut input=shared.input.lock().unwrap();if let Err(e)=input.tick(context,monotonic()){drop(input);shared.fail(e);return}input.wants_cursor_capture()};CURSOR.with(|cursor|{if let Ok(mut cursor)=cursor.try_borrow_mut(){if wants&&!shared.stopped.load(Ordering::Acquire){cursor.capture(shared.mirror.load(Ordering::Acquire),context.client);}else{cursor.release();}}});}
+        if message==WM_TIMER {let context=shared.context();let mode={let mut input=shared.input.lock().unwrap();if let Err(e)=input.tick(context,monotonic()){drop(input);shared.fail(e);return}input.cursor_capture_mode()};CURSOR.with(|cursor|{if let Ok(mut cursor)=cursor.try_borrow_mut(){if !shared.stopped.load(Ordering::Acquire){cursor.apply(mode,shared.mirror.load(Ordering::Acquire),context.client);}else{cursor.release();}}});}
     });if outcome.is_err(){if let Some(shared)=active(){shared.fail("Raw Input 回调异常");}}
     unsafe{DefWindowProcW(hwnd,message,wp,lp)}
 }

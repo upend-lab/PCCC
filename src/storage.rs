@@ -4,7 +4,7 @@ use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
 use crate::{
     embedded::IS_STANDALONE,
-    profile::{DEFAULT_PROFILE_JSON, DESKTOP_PROFILE_JSON, Profile},
+    profile::{DEFAULT_PROFILE_JSON, DESKTOP_PROFILE_JSON, MOBA_HOK_PROFILE_JSON, Profile},
     video::VideoSettings,
 };
 
@@ -79,7 +79,7 @@ pub fn seed_data(app:&Path,data:&Path)->Result<()> {
             }
         }
     }
-    for (name, content) in [("default.json", DEFAULT_PROFILE_JSON), ("desktop.json", DESKTOP_PROFILE_JSON)] {
+    for (name, content) in [("default.json", DEFAULT_PROFILE_JSON), ("desktop.json", DESKTOP_PROFILE_JSON), ("moba_hok.json", MOBA_HOK_PROFILE_JSON)] {
         let target = dst.join(name);
         if !target.exists() {
             fs::write(target, content)?;

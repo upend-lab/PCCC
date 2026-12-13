@@ -1,7 +1,10 @@
 use std::{
     collections::VecDeque,
     path::PathBuf,
-    sync::atomic::Ordering,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
     time::{Duration, Instant},
 };
 
@@ -21,6 +24,10 @@ use crate::{
         MUTED, SIDEBAR, SIDEBAR_ACTIVE, SIDEBAR_MUTED, SIDEBAR_TEXT, SUCCESS, SUCCESS_SOFT, TEXT,
         card_frame, danger_button, fluent_toggle, keycap_badge, primary_button, quiet_button,
         setup_fonts_and_style, status_pill,
+    },
+    updater::{
+        REPO_NAME, REPO_OWNER, ReleaseInfo, UpdateOutcome, launch_update_script, open_url,
+        spawn_check_update, spawn_install_update,
     },
     video::VideoSettings,
 };
@@ -58,12 +65,23 @@ pub struct App {
     pub profile: Profile,
     pub path: PathBuf,
     pub data_dir: PathBuf,
+    pub app_dir: PathBuf,
+    pub packaged: bool,
     pub video: VideoSettings,
     selected_device: String,
     devices: Vec<String>,
     profile_list: Vec<ProfileEntry>,
     profile_modal: Option<ProfileModal>,
     video_dirty: bool,
+    update_checking: bool,
+    update_installing: bool,
+    update_latest: Option<(ReleaseInfo, bool)>,
+    update_status: String,
+    update_error: String,
+    downloaded_dir: Option<PathBuf>,
+    update_tx: crossbeam_channel::Sender<UpdateOutcome>,
+    update_rx: crossbeam_channel::Receiver<UpdateOutcome>,
+    update_cancel: Arc<AtomicBool>,
     page: usize,
     section: Section,
     status: String,
@@ -87,22 +105,36 @@ impl App {
         profile: Profile,
         path: PathBuf,
         data_dir: PathBuf,
+        app_dir: PathBuf,
+        packaged: bool,
         video: VideoSettings,
         selected_device: String,
     ) -> Self {
         setup_fonts_and_style(ctx);
         let profile_list = scan_profiles(&data_dir, &path, &profile);
-        let app = Self {
+        let (update_tx, update_rx) = crossbeam_channel::unbounded();
+        let mut app = Self {
             backend,
             profile,
             path,
             data_dir,
+            app_dir,
+            packaged,
             video,
             selected_device,
             devices: vec![],
             profile_list,
             profile_modal: None,
             video_dirty: false,
+            update_checking: false,
+            update_installing: false,
+            update_latest: None,
+            update_status: "正在检查 GitHub 最新版本…".into(),
+            update_error: String::new(),
+            downloaded_dir: None,
+            update_tx,
+            update_rx,
+            update_cancel: Arc::new(AtomicBool::new(false)),
             page: 0,
             section: Section::All,
             status: "连接 Android → 启动镜像 → 开始捕获".into(),
@@ -119,7 +151,42 @@ impl App {
             smoke_requested: false,
         };
         app.backend.request(Command::Refresh);
+        app.start_check_update();
         app
+    }
+
+    fn start_check_update(&mut self) {
+        if self.update_checking || self.update_installing {
+            return;
+        }
+        self.update_checking = true;
+        self.update_error.clear();
+        self.update_status = "正在连接 GitHub 获取最新版本…".into();
+        self.update_cancel.store(false, Ordering::Release);
+        spawn_check_update(
+            env!("CARGO_PKG_VERSION").into(),
+            Arc::clone(&self.update_cancel),
+            self.update_tx.clone(),
+        );
+    }
+
+    fn start_install_update(&mut self, release: ReleaseInfo) {
+        if self.update_installing {
+            return;
+        }
+        self.update_installing = true;
+        self.update_error.clear();
+        self.downloaded_dir = None;
+        self.update_status = format!("正在下载并校验 {}…", release.tag);
+        self.update_cancel.store(false, Ordering::Release);
+        spawn_install_update(
+            release,
+            self.app_dir.clone(),
+            self.data_dir.clone(),
+            self.packaged,
+            Arc::clone(&self.update_cancel),
+            self.update_tx.clone(),
+        );
     }
 
     pub fn set_smoke(&mut self, exit: Option<Duration>, screenshot: Option<PathBuf>) {
@@ -256,6 +323,64 @@ impl App {
         }
         if changed {
             self.log_text = self.log_lines.iter().cloned().collect::<Vec<_>>().join("\n");
+        }
+        while let Ok(outcome) = self.update_rx.try_recv() {
+            match outcome {
+                UpdateOutcome::Checked { latest, has_update } => {
+                    self.update_checking = false;
+                    self.update_error.clear();
+                    self.update_status = if has_update {
+                        format!("发现新版本 {}（当前 v{}）", latest.tag, env!("CARGO_PKG_VERSION"))
+                    } else {
+                        format!("当前已是最新版本（{}）", latest.tag)
+                    };
+                    (self.backend.log)(self.update_status.clone());
+                    self.update_latest = Some((latest, has_update));
+                }
+                UpdateOutcome::CheckFailed(err) => {
+                    self.update_checking = false;
+                    self.update_error = err.clone();
+                    self.update_status = "检查更新失败".into();
+                }
+                UpdateOutcome::PreparedRestart {
+                    version,
+                    script_path,
+                } => {
+                    self.update_installing = false;
+                    self.backend.stop_capture();
+                    match launch_update_script(&script_path) {
+                        Ok(()) => {
+                            (self.backend.log)(format!(
+                                "v{version} 更新已就绪，正在退出并重启应用…"
+                            ));
+                            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                        }
+                        Err(err) => {
+                            self.update_error = format!("{err:#}");
+                            self.update_status = "启动更新脚本失败".into();
+                        }
+                    }
+                }
+                UpdateOutcome::DownloadedDevArchive {
+                    version,
+                    archive_dir,
+                } => {
+                    self.update_installing = false;
+                    self.update_status = format!(
+                        "源码开发模式下不覆盖代码目录；已下载并解压 v{version} 至更新目录。"
+                    );
+                    (self.backend.log)(format!(
+                        "更新包 v{version} 已解压到：{}",
+                        archive_dir.display()
+                    ));
+                    self.downloaded_dir = Some(archive_dir);
+                }
+                UpdateOutcome::InstallFailed(err) => {
+                    self.update_installing = false;
+                    self.update_error = err;
+                    self.update_status = "下载或应用更新失败".into();
+                }
+            }
         }
     }
 
@@ -896,6 +1021,152 @@ impl App {
         }
     }
 
+    fn update_page(&mut self, ui: &mut egui::Ui) {
+        ui.label(RichText::new("应用内更新").size(15.5).strong().color(TEXT));
+        ui.add_space(6.);
+
+        card_frame().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(
+                        RichText::new(format!("当前版本  v{}", env!("CARGO_PKG_VERSION")))
+                            .size(14.5)
+                            .strong(),
+                    );
+                    let mode_txt = if self.packaged && self.app_dir.join("pccv1.exe").is_file() {
+                        "运行模式：发布版（下载校验通过后自动替换并重启）"
+                    } else {
+                        "运行模式：源码开发版（下载并校验至更新目录，不覆盖源码）"
+                    };
+                    ui.label(
+                        RichText::new(format!("GitHub 仓库：{REPO_OWNER}/{REPO_NAME} · {mode_txt}"))
+                            .size(12.0)
+                            .color(MUTED),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui
+                        .add_enabled(
+                            !self.update_checking && !self.update_installing,
+                            quiet_button(if self.update_checking {
+                                "正在检查…"
+                            } else {
+                                "立即检查更新"
+                            }),
+                        )
+                        .clicked()
+                    {
+                        self.start_check_update();
+                    }
+                });
+            });
+
+            ui.add_space(10.);
+            let has_new = self
+                .update_latest
+                .as_ref()
+                .is_some_and(|(_, has_update)| *has_update);
+            let status_col = if !self.update_error.is_empty() {
+                DANGER
+            } else if has_new {
+                ACCENT
+            } else if self.update_latest.is_some() {
+                SUCCESS
+            } else {
+                MUTED
+            };
+            ui.label(RichText::new(&self.update_status).color(status_col));
+
+            if !self.update_error.is_empty() {
+                ui.add_space(4.);
+                ui.label(RichText::new(&self.update_error).size(12.0).color(DANGER));
+            }
+
+            if let Some((latest, has_update)) = self.update_latest.clone() {
+                ui.add_space(10.);
+                ui.horizontal_wrapped(|ui| {
+                    if has_update && latest.download_url.is_some() {
+                        let btn_text = if self.update_installing {
+                            "正在下载并更新…"
+                        } else if self.packaged && self.app_dir.join("pccv1.exe").is_file() {
+                            "下载并自动更新"
+                        } else {
+                            "下载最新版本包"
+                        };
+                        if ui
+                            .add_enabled(!self.update_installing, primary_button(btn_text))
+                            .clicked()
+                        {
+                            self.start_install_update(latest.clone());
+                        }
+                    }
+                    if ui.add(quiet_button("打开 GitHub Release")).clicked() {
+                        if let Err(err) = open_url(&latest.html_url) {
+                            self.update_error = format!("{err:#}");
+                        }
+                    }
+                    if let Some(ref dir) = self.downloaded_dir {
+                        if ui.add(quiet_button("打开更新目录")).clicked() {
+                            if let Err(err) = open_url(&dir.to_string_lossy()) {
+                                self.update_error = format!("{err:#}");
+                            }
+                        }
+                    }
+                });
+            }
+        });
+
+        if let Some((latest, _)) = &self.update_latest {
+            ui.add_space(12.);
+            ui.label(RichText::new("Release 详情").size(15.5).strong().color(TEXT));
+            ui.add_space(6.);
+            card_frame().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(&latest.name).size(14.5).strong());
+                    status_pill(ui, &latest.tag, ACCENT_SOFT, ACCENT);
+                    if !latest.published_at.is_empty() {
+                        ui.label(
+                            RichText::new(format!("发布时间：{}", latest.published_at))
+                                .size(12.0)
+                                .color(MUTED),
+                        );
+                    }
+                });
+                if let Some(ref asset) = latest.asset_name {
+                    let size_txt = latest
+                        .download_size
+                        .map(|b| format!("{:.2} MB", b as f64 / (1024.0 * 1024.0)))
+                        .unwrap_or_else(|| "未知大小".into());
+                    let hash_txt = latest
+                        .download_sha256
+                        .as_deref()
+                        .map(|h| format!(" · SHA-256 {}…", &h[..h.len().min(12)]))
+                        .unwrap_or_default();
+                    ui.add_space(4.);
+                    ui.label(
+                        RichText::new(format!("安装包：{asset}（{size_txt}{hash_txt}）"))
+                            .size(12.0)
+                            .color(MUTED),
+                    );
+                }
+                if !latest.body.trim().is_empty() {
+                    ui.add_space(10.);
+                    egui::Frame::NONE
+                        .fill(LOG_BG)
+                        .stroke(Stroke::new(1.0_f32, BORDER))
+                        .corner_radius(CornerRadius::same(6))
+                        .inner_margin(12)
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            ui.label(RichText::new(&latest.body).size(12.5).color(SIDEBAR_TEXT));
+                        });
+                }
+            });
+        }
+    }
+
     fn show_profile_modals(&mut self, ctx: &egui::Context, busy: bool) {
         let Some(mut modal) = self.profile_modal.take() else {
             return;
@@ -1155,13 +1426,21 @@ impl eframe::App for App {
                             self.backend.emergency();
                         }
                         status_pill(ui, badge_text, badge_bg, badge_fg);
+                        if let Some((ref latest, true)) = self.update_latest {
+                            if ui
+                                .add(primary_button(&format!("发现新版本 {}", latest.tag)))
+                                .clicked()
+                            {
+                                self.page = 3;
+                            }
+                        }
                     });
                 });
 
                 ui.add_space(8.);
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing.x = 18.;
-                    for (i, label) in ["控制台", "运行日志", "使用指南"].iter().enumerate() {
+                    for (i, label) in ["控制台", "运行日志", "使用指南", "版本更新"].iter().enumerate() {
                         let active = self.page == i;
                         let fg = if active { TEXT } else { MUTED };
                         let resp = ui.add(
@@ -1295,8 +1574,11 @@ impl eframe::App for App {
                     1 => {
                         let _ = draw_nav(ui, true, "01", "事件记录");
                     }
-                    _ => {
+                    2 => {
                         let _ = draw_nav(ui, true, "01", "快速上手");
+                    }
+                    _ => {
+                        let _ = draw_nav(ui, true, "01", "GitHub 更新");
                     }
                 }
             });
@@ -1333,7 +1615,8 @@ impl eframe::App for App {
                         match self.page {
                             0 => self.dashboard(ui),
                             1 => self.log_page(ui),
-                            _ => self.guide(ui),
+                            2 => self.guide(ui),
+                            _ => self.update_page(ui),
                         }
                     });
             });
@@ -1391,6 +1674,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        self.update_cancel.store(true, Ordering::Release);
         self.backend.shutdown();
     }
 }

@@ -14,6 +14,7 @@ pub mod transport;
 pub mod video;
 pub mod win_input;
 pub mod usb;
+pub mod updater;
 pub mod backend;
 pub mod editor_model;
 pub mod editor_ui;

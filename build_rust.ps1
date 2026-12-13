@@ -2,12 +2,22 @@
     [switch]$SkipBuild,
     [switch]$NoZip,
     [switch]$RefreshProfiles,
-    [string]$TargetDir = '.build/rust-target'
+    [string]$TargetDir = '.build/rust-target',
+    [string]$Version = ''
 )
 
 $ErrorActionPreference = 'Stop'
 $ProjectRoot = $PSScriptRoot
-$ReleaseName = 'pccv1.1.1'
+if ([string]::IsNullOrWhiteSpace($Version)) {
+    $CargoToml = Get-Content -LiteralPath (Join-Path $ProjectRoot 'Cargo.toml') -Raw
+    if ($CargoToml -match '(?m)^version\s*=\s*"([^"]+)"') {
+        $Version = $Matches[1]
+    } else {
+        $Version = '1.1.1'
+    }
+}
+$Version = $Version.Trim().TrimStart('v', 'V')
+$ReleaseName = "pccv$Version"
 $BuildRoot = Join-Path $ProjectRoot '.build'
 $CargoTarget = if ([System.IO.Path]::IsPathRooted($TargetDir)) { $TargetDir } else { Join-Path $ProjectRoot $TargetDir }
 $Output = Join-Path $ProjectRoot "dist/$ReleaseName"
@@ -90,11 +100,18 @@ if (Test-Path -LiteralPath $Settings) {
     Add-ReleaseFile $ReleaseSettingsPath 'user-data/settings.json'
 }
 Add-ReleaseFile (Join-Path $ProjectRoot 'docs/sensitivity.md') '端游灵敏度对齐说明.md'
-Add-ReleaseFile (Join-Path $ProjectRoot "docs/releases/$ReleaseName.md") '更新说明.md'
+$ReleaseNote = Join-Path $ProjectRoot "docs/releases/$ReleaseName.md"
+if (-not (Test-Path -LiteralPath $ReleaseNote -PathType Leaf)) {
+    $ReleaseNote = Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'docs/releases') -Filter '*.md' -File -ErrorAction SilentlyContinue |
+        Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
+}
+if ($ReleaseNote -and (Test-Path -LiteralPath $ReleaseNote -PathType Leaf)) {
+    Add-ReleaseFile $ReleaseNote '更新说明.md'
+}
 Add-ReleaseFile (Join-Path $ProjectRoot 'docs/panel-assist.md') '背包地图操作说明.md'
 
-$Readme = @'
-pccv1.1.1 · USB Mapper 键鼠控制台（Rust 1.1.1）
+$Readme = @"
+$ReleaseName · USB Mapper 键鼠控制台（Rust $Version）
 
 运行环境：Windows 10/11 64 位，无需安装 Python 或 Rust。
 启动方式：解压后双击 pccv1.exe。请保留整个文件夹，tools 和 profiles 必须与 EXE 一起移动。
@@ -121,7 +138,7 @@ user-data：打包时的初始键位和设置；首次启动自动迁移，已�
 文件校验.json：发布文件的 SHA-256 校验值。
 
 此版本使用 Rust 原生界面和控制逻辑，不包含 Python/Tk 运行时。
-'@
+"@
 Set-Content -LiteralPath (Join-Path $Output '使用说明.txt') -Value $Readme -Encoding UTF8
 $Files.Add('使用说明.txt')
 
@@ -132,7 +149,9 @@ $OriginalData = [Environment]::GetEnvironmentVariable('USBMAPPER_DATA_DIR', 'Pro
 try {
     $env:USBMAPPER_DATA_DIR = $SmokeData
     $Process = Start-Process -FilePath (Join-Path $Output 'pccv1.exe') -ArgumentList '--diagnose' -WorkingDirectory $Output -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $SmokeData 'diagnose.stdout.txt') -RedirectStandardError (Join-Path $SmokeData 'diagnose.stderr.txt')
+    $null = $Process.Handle
     if (-not $Process.WaitForExit(30000)) { $Process.Kill(); throw 'Release diagnosis timed out.' }
+    $Process.WaitForExit()
     if ($Process.ExitCode -ne 0) { throw "Release diagnosis failed: $($Process.ExitCode)" }
 } finally {
     [Environment]::SetEnvironmentVariable('USBMAPPER_DATA_DIR', $OriginalData, 'Process')
@@ -146,6 +165,7 @@ ConvertTo-Json -InputObject $Manifest -Depth 4 | Set-Content -LiteralPath (Join-
 $Files.Add('文件校验.json')
 
 if (-not $NoZip) {
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $ArchiveStream = [System.IO.File]::Open($Archive, [System.IO.FileMode]::Create)
     $Zip = [System.IO.Compression.ZipArchive]::new($ArchiveStream, [System.IO.Compression.ZipArchiveMode]::Create)

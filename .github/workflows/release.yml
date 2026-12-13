@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (leave empty to read from Cargo.toml, e.g. 1.1.2)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/.build/rust-target
+
+jobs:
+  package-and-release:
+    name: Build & Publish Windows Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Resolve release version and tag
+        id: meta
+        shell: pwsh
+        run: |
+          if ('${{ github.event_name }}' -eq 'push' -and '${{ github.ref_type }}' -eq 'tag') {
+              $tag = '${{ github.ref_name }}'
+              $ver = $tag.TrimStart('v', 'V')
+          } elseif (-not [string]::IsNullOrWhiteSpace('${{ inputs.version }}')) {
+              $ver = '${{ inputs.version }}'.Trim().TrimStart('v', 'V')
+              $tag = "v$ver"
+          } else {
+              $toml = Get-Content -LiteralPath 'Cargo.toml' -Raw
+              if ($toml -match '(?m)^version\s*=\s*"([^"]+)"') {
+                  $ver = $Matches[1]
+              } else {
+                  throw 'Failed to detect version from Cargo.toml'
+              }
+              $tag = "v$ver"
+          }
+          "version=$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "release_name=pccv$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Run release test suite
+        shell: pwsh
+        run: cargo test --release --locked
+
+      - name: Build and verify Windows package
+        id: package
+        shell: pwsh
+        run: |
+          $ver = '${{ steps.meta.outputs.version }}'
+          $name = '${{ steps.meta.outputs.release_name }}'
+          .\build_rust.ps1 -Version $ver
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $zipPath = "dist/$name.zip"
+          $manifestSrc = "dist/$name/文件校验.json"
+          $checksumPath = "dist/$name-sha256.json"
+          if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
+              throw "Missing release archive: $zipPath"
+          }
+          Copy-Item -LiteralPath $manifestSrc -Destination $checksumPath -Force
+          "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "checksum_path=$checksumPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.meta.outputs.tag }}
+          name: USB Mapper ${{ steps.meta.outputs.tag }}
+          prerelease: ${{ contains(steps.meta.outputs.tag, '-') }}
+          generate_release_notes: true
+          files: |
+            ${{ steps.package.outputs.zip_path }}
+            ${{ steps.package.outputs.checksum_path }}

@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_TARGET_DIR: ${{ github.workspace }}/.build/rust-target
+
+jobs:
+  windows-test:
+    name: Windows Build & Test
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo artifacts
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run test suite
+        shell: pwsh
+        run: cargo test --locked
+
+      - name: Run Clippy check
+        shell: pwsh
+        run: cargo clippy --locked --all-targets
+
+      - name: Run CLI diagnose smoke check
+        shell: pwsh
+        env:
+          USBMAPPER_DATA_DIR: ${{ runner.temp }}\usbmapper-ci-data
+        run: cargo run --locked -- --diagnose

@@ -10,6 +10,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use crate::device::{detail, hidden_command, run_command};
+use crate::embedded::IS_STANDALONE;
 
 pub const REPO_OWNER: &str = "upend-lab";
 pub const REPO_NAME: &str = "PCCC";
@@ -109,14 +110,32 @@ pub fn parse_release_json(json_text: &str) -> Result<ReleaseInfo> {
         .to_owned();
 
     let asset = release["assets"].as_array().and_then(|assets| {
-        assets
-            .iter()
-            .find(|a| {
-                a["name"]
-                    .as_str()
-                    .is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip"))
-            })
-            .or_else(|| assets.first())
+        if IS_STANDALONE {
+            assets
+                .iter()
+                .find(|a| {
+                    a["name"].as_str().is_some_and(|n| {
+                        let lower = n.to_ascii_lowercase();
+                        lower.contains("standalone") && lower.ends_with(".exe")
+                    })
+                })
+                .or_else(|| {
+                    assets.iter().find(|a| {
+                        a["name"]
+                            .as_str()
+                            .is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip"))
+                    })
+                })
+        } else {
+            assets
+                .iter()
+                .find(|a| {
+                    a["name"]
+                        .as_str()
+                        .is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip"))
+                })
+                .or_else(|| assets.first())
+        }
     });
 
     let asset_name = asset
@@ -190,7 +209,7 @@ pub fn download_and_prepare_update(
     let url = release
         .download_url
         .as_deref()
-        .context("该 Release 未提供 zip 安装包")?;
+        .context("该 Release 未提供可用安装包")?;
     let asset_name = release
         .asset_name
         .as_deref()
@@ -198,27 +217,23 @@ pub fn download_and_prepare_update(
 
     let updates_dir = data_dir.join("updates");
     fs::create_dir_all(&updates_dir)?;
-    let zip_path = updates_dir.join(asset_name);
-    let staging_dir = updates_dir.join(format!("staging-{}", release.version));
-    if staging_dir.exists() {
-        let _ = fs::remove_dir_all(&staging_dir);
-    }
+    let dl_path = updates_dir.join(asset_name);
 
     let escaped_url = url.replace('\'', "''");
-    let escaped_zip = zip_path.to_string_lossy().replace('\'', "''");
+    let escaped_dl = dl_path.to_string_lossy().replace('\'', "''");
     let dl_script = format!(
         r#"
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $headers = @{{ 'User-Agent' = 'pccv1-updater' }}
-Invoke-WebRequest -UseBasicParsing -Uri '{escaped_url}' -Headers $headers -OutFile '{escaped_zip}' -TimeoutSec 120
+Invoke-WebRequest -UseBasicParsing -Uri '{escaped_url}' -Headers $headers -OutFile '{escaped_dl}' -TimeoutSec 180
 "#
     );
-    run_ps(&dl_script, Duration::from_secs(150), cancel).context("下载更新包失败")?;
-    ensure!(zip_path.is_file(), "下载完成后未找到安装包");
+    run_ps(&dl_script, Duration::from_secs(210), cancel).context("下载更新包失败")?;
+    ensure!(dl_path.is_file(), "下载完成后未找到安装包");
 
     if let Some(expected_hash) = &release.download_sha256 {
-        let bytes = fs::read(&zip_path)?;
+        let bytes = fs::read(&dl_path)?;
         let actual_hash = format!("{:x}", Sha256::digest(&bytes));
         ensure!(
             actual_hash.eq_ignore_ascii_case(expected_hash),
@@ -226,6 +241,48 @@ Invoke-WebRequest -UseBasicParsing -Uri '{escaped_url}' -Headers $headers -OutFi
         );
     }
 
+    let is_exe = asset_name.to_ascii_lowercase().ends_with(".exe");
+    let pid = std::process::id();
+    let script_path = updates_dir.join("apply_update.ps1");
+
+    if is_exe {
+        if !packaged {
+            return Ok(UpdateOutcome::DownloadedDevArchive {
+                version: release.version.clone(),
+                archive_dir: updates_dir,
+            });
+        }
+        let target_exe = std::env::current_exe().unwrap_or_else(|_| app_dir.join("pccv1.exe"));
+        let src_escaped = dl_path.to_string_lossy().replace('\'', "''");
+        let dst_escaped = target_exe.to_string_lossy().replace('\'', "''");
+        let dir_escaped = target_exe
+            .parent()
+            .unwrap_or(app_dir)
+            .to_string_lossy()
+            .replace('\'', "''");
+        let apply_script = format!(
+            r#"
+$ErrorActionPreference = 'Stop'
+$targetPid = {pid}
+for ($i = 0; $i -lt 60; $i++) {{
+    if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
+    Start-Sleep -Milliseconds 250
+}}
+Copy-Item -LiteralPath '{src_escaped}' -Destination '{dst_escaped}' -Force
+Start-Process -FilePath '{dst_escaped}' -WorkingDirectory '{dir_escaped}'
+"#
+        );
+        fs::write(&script_path, apply_script.as_bytes())?;
+        return Ok(UpdateOutcome::PreparedRestart {
+            version: release.version.clone(),
+            script_path,
+        });
+    }
+
+    let staging_dir = updates_dir.join(format!("staging-{}", release.version));
+    if staging_dir.exists() {
+        let _ = fs::remove_dir_all(&staging_dir);
+    }
     fs::create_dir_all(&staging_dir)?;
     let escaped_stage = staging_dir.to_string_lossy().replace('\'', "''");
     let unzip_script = format!(
@@ -233,7 +290,7 @@ Invoke-WebRequest -UseBasicParsing -Uri '{escaped_url}' -Headers $headers -OutFi
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-[System.IO.Compression.ZipFile]::ExtractToDirectory('{escaped_zip}', '{escaped_stage}')
+[System.IO.Compression.ZipFile]::ExtractToDirectory('{escaped_dl}', '{escaped_stage}')
 "#
     );
     run_ps(&unzip_script, Duration::from_secs(60), cancel).context("解压更新包失败")?;
@@ -248,8 +305,6 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
         });
     }
 
-    let pid = std::process::id();
-    let script_path = updates_dir.join("apply_update.ps1");
     let src_escaped = payload_root.to_string_lossy().replace('\'', "''");
     let dst_escaped = app_dir.to_string_lossy().replace('\'', "''");
     let stage_escaped = staging_dir.to_string_lossy().replace('\'', "''");

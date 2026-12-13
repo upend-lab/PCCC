@@ -1,5 +1,8 @@
 ﻿param(
     [switch]$SkipBuild,
+    [switch]$SkipStandalone,
+    [switch]$SkipInstaller,
+    [switch]$RequireInstaller,
     [switch]$NoZip,
     [switch]$RefreshProfiles,
     [string]$TargetDir = '.build/rust-target',
@@ -13,15 +16,18 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     if ($CargoToml -match '(?m)^version\s*=\s*"([^"]+)"') {
         $Version = $Matches[1]
     } else {
-        $Version = '1.1.1'
+        $Version = '1.1.2'
     }
 }
 $Version = $Version.Trim().TrimStart('v', 'V')
 $ReleaseName = "pccv$Version"
 $BuildRoot = Join-Path $ProjectRoot '.build'
 $CargoTarget = if ([System.IO.Path]::IsPathRooted($TargetDir)) { $TargetDir } else { Join-Path $ProjectRoot $TargetDir }
-$Output = Join-Path $ProjectRoot "dist/$ReleaseName"
-$Archive = Join-Path $ProjectRoot "dist/$ReleaseName.zip"
+$DistRoot = Join-Path $ProjectRoot 'dist'
+$Output = Join-Path $DistRoot $ReleaseName
+$Archive = Join-Path $DistRoot "$ReleaseName.zip"
+$StandaloneExe = Join-Path $DistRoot "$ReleaseName-standalone.exe"
+$SetupExe = Join-Path $DistRoot "$ReleaseName-setup.exe"
 $Runtime = Join-Path $ProjectRoot 'tools/scrcpy-win64-v3.3.3'
 $RuntimeFiles = @(
     'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'scrcpy.exe', 'scrcpy-server',
@@ -35,19 +41,39 @@ foreach ($Name in $RuntimeFiles) {
     }
 }
 
+$Cargo = Get-Command cargo -ErrorAction SilentlyContinue
+$CargoPath = if ($Cargo) { $Cargo.Source } else { Join-Path $env:USERPROFILE '.cargo/bin/cargo.exe' }
+
+function Invoke-DiagnoseSmoke([string]$ExePath, [string]$WorkingDir, [string]$Label) {
+    $SmokeData = Join-Path $BuildRoot ('rust-package-smoke/' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $SmokeData -Force | Out-Null
+    $OriginalData = [Environment]::GetEnvironmentVariable('USBMAPPER_DATA_DIR', 'Process')
+    try {
+        $env:USBMAPPER_DATA_DIR = $SmokeData
+        $Process = Start-Process -FilePath $ExePath -ArgumentList '--diagnose' -WorkingDirectory $WorkingDir -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $SmokeData 'diagnose.stdout.txt') -RedirectStandardError (Join-Path $SmokeData 'diagnose.stderr.txt')
+        $null = $Process.Handle
+        if (-not $Process.WaitForExit(30000)) { $Process.Kill(); throw "$Label diagnosis timed out." }
+        $Process.WaitForExit()
+        if ($Process.ExitCode -ne 0) { throw "$Label diagnosis failed: $($Process.ExitCode)" }
+    } finally {
+        [Environment]::SetEnvironmentVariable('USBMAPPER_DATA_DIR', $OriginalData, 'Process')
+    }
+}
+
 if (-not $SkipBuild) {
-    $Cargo = Get-Command cargo -ErrorAction SilentlyContinue
-    $CargoPath = if ($Cargo) { $Cargo.Source } else { Join-Path $env:USERPROFILE '.cargo/bin/cargo.exe' }
     $OriginalAppVersion = [Environment]::GetEnvironmentVariable('PCCV_APP_VERSION', 'Process')
+    $OriginalRustFlags = [Environment]::GetEnvironmentVariable('RUSTFLAGS', 'Process')
     Push-Location $ProjectRoot
     try {
         $env:PCCV_APP_VERSION = $Version
+        $env:RUSTFLAGS = if ([string]::IsNullOrWhiteSpace($OriginalRustFlags)) { '-C target-feature=+crt-static' } else { "$OriginalRustFlags -C target-feature=+crt-static" }
         & $CargoPath clean -p pccv1 --release --target-dir $CargoTarget
         if ($LASTEXITCODE -ne 0) { throw "Cargo clean failed: $LASTEXITCODE" }
         & $CargoPath build --release --locked --target-dir $CargoTarget
         if ($LASTEXITCODE -ne 0) { throw "Cargo build failed: $LASTEXITCODE" }
     } finally {
         [Environment]::SetEnvironmentVariable('PCCV_APP_VERSION', $OriginalAppVersion, 'Process')
+        [Environment]::SetEnvironmentVariable('RUSTFLAGS', $OriginalRustFlags, 'Process')
         Pop-Location
     }
 }
@@ -67,7 +93,6 @@ function Add-ReleaseFile([string]$Source, [string]$Relative, [switch]$Preserve) 
 }
 
 Add-ReleaseFile $BuiltExe 'pccv1.exe'
-# Ship the Microsoft runtime imported by the default Rust MSVC target.
 $VsWhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 $Crt = $null
 if (Test-Path -LiteralPath $VsWhere) {
@@ -96,7 +121,6 @@ if (Test-Path -LiteralPath $UserProfiles) {
 }
 $Settings = Join-Path $ProjectRoot 'user-data/settings.json'
 if (Test-Path -LiteralPath $Settings) {
-    # Preserve video defaults without distributing the developer's device ID.
     $ReleaseSettings = Get-Content -LiteralPath $Settings -Raw | ConvertFrom-Json
     $ReleaseSettings.PSObject.Properties.Remove('serial')
     $ReleaseSettingsPath = Join-Path $BuildRoot 'rust-release-settings.json'
@@ -147,20 +171,7 @@ user-data：打包时的初始键位和设置；首次启动自动迁移，已�
 Set-Content -LiteralPath (Join-Path $Output '使用说明.txt') -Value $Readme -Encoding UTF8
 $Files.Add('使用说明.txt')
 
-# Use an isolated data directory so verification never modifies the user's settings.
-$SmokeData = Join-Path $BuildRoot ('rust-package-smoke/' + [guid]::NewGuid().ToString('N'))
-New-Item -ItemType Directory -Path $SmokeData -Force | Out-Null
-$OriginalData = [Environment]::GetEnvironmentVariable('USBMAPPER_DATA_DIR', 'Process')
-try {
-    $env:USBMAPPER_DATA_DIR = $SmokeData
-    $Process = Start-Process -FilePath (Join-Path $Output 'pccv1.exe') -ArgumentList '--diagnose' -WorkingDirectory $Output -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $SmokeData 'diagnose.stdout.txt') -RedirectStandardError (Join-Path $SmokeData 'diagnose.stderr.txt')
-    $null = $Process.Handle
-    if (-not $Process.WaitForExit(30000)) { $Process.Kill(); throw 'Release diagnosis timed out.' }
-    $Process.WaitForExit()
-    if ($Process.ExitCode -ne 0) { throw "Release diagnosis failed: $($Process.ExitCode)" }
-} finally {
-    [Environment]::SetEnvironmentVariable('USBMAPPER_DATA_DIR', $OriginalData, 'Process')
-}
+Invoke-DiagnoseSmoke (Join-Path $Output 'pccv1.exe') $Output 'Portable release'
 
 $Manifest = @(foreach ($Relative in $Files | Sort-Object) {
     $Path = Join-Path $Output $Relative
@@ -181,5 +192,56 @@ if (-not $NoZip) {
     } finally { $Zip.Dispose() }
     Write-Output "Archive: $Archive"
 }
+
+if (-not $SkipStandalone) {
+    $OriginalAppVersion = [Environment]::GetEnvironmentVariable('PCCV_APP_VERSION', 'Process')
+    $OriginalRustFlags = [Environment]::GetEnvironmentVariable('RUSTFLAGS', 'Process')
+    Push-Location $ProjectRoot
+    try {
+        $env:PCCV_APP_VERSION = $Version
+        $env:RUSTFLAGS = if ([string]::IsNullOrWhiteSpace($OriginalRustFlags)) { '-C target-feature=+crt-static' } else { "$OriginalRustFlags -C target-feature=+crt-static" }
+        & $CargoPath clean -p pccv1 --release --target-dir $CargoTarget
+        if ($LASTEXITCODE -ne 0) { throw "Standalone clean failed: $LASTEXITCODE" }
+        & $CargoPath build --release --locked --features standalone --target-dir $CargoTarget
+        if ($LASTEXITCODE -ne 0) { throw "Standalone build failed: $LASTEXITCODE" }
+    } finally {
+        [Environment]::SetEnvironmentVariable('PCCV_APP_VERSION', $OriginalAppVersion, 'Process')
+        [Environment]::SetEnvironmentVariable('RUSTFLAGS', $OriginalRustFlags, 'Process')
+        Pop-Location
+    }
+    $BuiltStandalone = Join-Path $CargoTarget 'release/pccv1.exe'
+    if (-not (Test-Path -LiteralPath $BuiltStandalone -PathType Leaf)) { throw "Missing standalone binary: $BuiltStandalone" }
+    Copy-Item -LiteralPath $BuiltStandalone -Destination $StandaloneExe -Force
+    $IsolatedDir = Join-Path $BuildRoot ('standalone-smoke/' + [guid]::NewGuid().ToString('N'))
+    New-Item -ItemType Directory -Path $IsolatedDir -Force | Out-Null
+    $IsolatedExe = Join-Path $IsolatedDir "$ReleaseName-standalone.exe"
+    Copy-Item -LiteralPath $StandaloneExe -Destination $IsolatedExe -Force
+    Invoke-DiagnoseSmoke $IsolatedExe $IsolatedDir 'Standalone EXE'
+    Write-Output "Standalone: $StandaloneExe"
+}
+
+if (-not $SkipInstaller) {
+    $IsccCmd = Get-Command iscc -ErrorAction SilentlyContinue
+    $IsccPath = if ($IsccCmd) {
+        $IsccCmd.Source
+    } elseif (Test-Path -LiteralPath "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" -PathType Leaf) {
+        "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+    } elseif (Test-Path -LiteralPath "${env:ProgramFiles}\Inno Setup 6\ISCC.exe" -PathType Leaf) {
+        "${env:ProgramFiles}\Inno Setup 6\ISCC.exe"
+    } else {
+        $null
+    }
+    $IssFile = Join-Path $ProjectRoot 'installer/pccv1.iss'
+    if ($IsccPath -and (Test-Path -LiteralPath $IssFile -PathType Leaf)) {
+        & $IsccPath "/DAppVersion=$Version" "/DSourceDir=$Output" "/DOutputDir=$DistRoot" "/DOutputBaseFilename=$ReleaseName-setup" $IssFile
+        if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed: $LASTEXITCODE" }
+        Write-Output "Installer: $SetupExe"
+    } elseif ($RequireInstaller) {
+        throw 'Inno Setup (ISCC.exe) not found; cannot build Setup.exe installer.'
+    } else {
+        Write-Output 'Installer: skipped (Inno Setup not installed locally)'
+    }
+}
+
 Write-Output "Release: $Output"
-Write-Output "Verified: --diagnose (exit 0); $($Files.Count) release files"
+Write-Output "Verified: --diagnose (exit 0); $($Files.Count) portable files"

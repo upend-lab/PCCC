@@ -2,7 +2,11 @@ use std::{env,fs,io::Write,path::{Path,PathBuf},sync::{Mutex,OnceLock},time::{Sy
 use anyhow::{Context,Result,anyhow,ensure};
 use serde_json::{Value,json};
 use sha2::{Digest,Sha256};
-use crate::{profile::Profile,video::VideoSettings};
+use crate::{
+    embedded::IS_STANDALONE,
+    profile::{DEFAULT_PROFILE_JSON, DESKTOP_PROFILE_JSON, Profile},
+    video::VideoSettings,
+};
 
 static WRITE_LOCK:Mutex<()>=Mutex::new(());
 pub fn revision(path:&Path)->Result<Option<String>>{match fs::read(path){Ok(bytes)=>Ok(Some(format!("{:x}",Sha256::digest(bytes)))),Err(e)if e.kind()==std::io::ErrorKind::NotFound=>Ok(None),Err(e)=>Err(e.into())}}
@@ -41,7 +45,7 @@ impl ProfileSessions {
     pub fn current(&self,session:&ProfileSession)->bool{self.state.lock().is_ok_and(|s|s.path==session.path&&s.generation==session.generation&&s.sequence==session.sequence)}
     pub fn save(&self,session:&ProfileSession,profile:&Profile)->Result<()> {let s=self.state.lock().map_err(|_|anyhow!("配置会话锁异常"))?;ensure!(s.path==session.path&&s.generation==session.generation&&s.sequence==session.sequence,"方案或编辑窗口已变化，请重新打开编辑器后保存");save_profile(&session.path,profile,Some(&session.revision))}
 }
-pub fn app_dir()->PathBuf {static ROOT:OnceLock<PathBuf>=OnceLock::new();ROOT.get_or_init(||{let exe=env::current_exe().ok().and_then(|p|p.parent().map(Path::to_path_buf));if let Some(exe)=exe{if exe.join("tools").is_dir()&&exe.join("profiles").is_dir(){return exe}}PathBuf::from(env!("CARGO_MANIFEST_DIR"))}).clone()}
+pub fn app_dir()->PathBuf {static ROOT:OnceLock<PathBuf>=OnceLock::new();ROOT.get_or_init(||{let exe=env::current_exe().ok().and_then(|p|p.parent().map(Path::to_path_buf));if let Some(exe)=exe{if (exe.join("tools").is_dir()&&exe.join("profiles").is_dir())||IS_STANDALONE{return exe}}PathBuf::from(env!("CARGO_MANIFEST_DIR"))}).clone()}
 fn check_writable(path:&Path)->Result<()> {fs::create_dir_all(path)?;let mut file=tempfile::Builder::new().prefix(".pccv1-write-").tempfile_in(path)?;file.write_all(b"pccv1")?;file.flush()?;Ok(())}
 pub fn prepare_data_dir(app:&Path,packaged:bool)->Result<PathBuf>{
     let candidates=if let Some(path)=env::var_os("USBMAPPER_DATA_DIR").filter(|v|!v.is_empty()){let s=path.to_string_lossy();let path=if let Some(rest)=s.strip_prefix("~\\").or_else(||s.strip_prefix("~/")){PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join(rest)}else{PathBuf::from(path)};vec![path]}else if packaged{let local=env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(||PathBuf::from(env::var_os("USERPROFILE").unwrap_or_default()).join("AppData/Local"));let mut p=vec![local.join("pccv1"),app.join("user-data")];if let Some(roaming)=env::var_os("APPDATA"){p.push(PathBuf::from(roaming).join("pccv1"));}p}else{vec![app.join("user-data")]};
@@ -64,15 +68,21 @@ pub fn seed_data(app:&Path,data:&Path)->Result<()> {
         }
     }
     let template_profiles=app.join("profiles");
+    let dst=data.join("profiles");
+    fs::create_dir_all(&dst)?;
     if template_profiles.is_dir(){
-        let dst=data.join("profiles");
-        fs::create_dir_all(&dst)?;
         for entry in fs::read_dir(template_profiles)?{
             let path=entry?.path();
             if path.extension().is_some_and(|e|e.eq_ignore_ascii_case("json")){
                 let target=dst.join(path.file_name().unwrap());
                 if !target.exists(){fs::copy(path,target)?;}
             }
+        }
+    }
+    for (name, content) in [("default.json", DEFAULT_PROFILE_JSON), ("desktop.json", DESKTOP_PROFILE_JSON)] {
+        let target = dst.join(name);
+        if !target.exists() {
+            fs::write(target, content)?;
         }
     }
     Ok(())

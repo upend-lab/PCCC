@@ -1,6 +1,7 @@
 pub mod coordinate;
 pub mod event;
 pub mod device;
+pub mod embedded;
 pub mod input;
 pub mod panel;
 pub mod screen_capture;

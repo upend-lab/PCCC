@@ -16,6 +16,7 @@ use crate::{
     backend::{Backend, Command, EditKind, Reply},
     dialogs::SettingsDialog,
     editor_ui::EditorWindow,
+    embedded::IS_STANDALONE,
     profile::{Profile, ProfileTemplate},
     storage::{
         ProfileEntry, ProfileSession, sanitize_profile_stem, save_profile, scan_profiles,
@@ -1035,7 +1036,11 @@ impl App {
                             .size(14.5)
                             .strong(),
                     );
-                    let mode_txt = if self.packaged && self.app_dir.join("pccv1.exe").is_file() {
+                    let can_self_update =
+                        self.packaged && (IS_STANDALONE || self.app_dir.join("pccv1.exe").is_file());
+                    let mode_txt = if can_self_update && IS_STANDALONE {
+                        "运行模式：单文件版（下载校验通过后自动替换并重启）"
+                    } else if can_self_update {
                         "运行模式：发布版（下载校验通过后自动替换并重启）"
                     } else {
                         "运行模式：源码开发版（下载并校验至更新目录，不覆盖源码）"
@@ -1090,7 +1095,9 @@ impl App {
                     if has_update && latest.download_url.is_some() {
                         let btn_text = if self.update_installing {
                             "正在下载并更新…"
-                        } else if self.packaged && self.app_dir.join("pccv1.exe").is_file() {
+                        } else if self.packaged
+                            && (IS_STANDALONE || self.app_dir.join("pccv1.exe").is_file())
+                        {
                             "下载并自动更新"
                         } else {
                             "下载最新版本包"

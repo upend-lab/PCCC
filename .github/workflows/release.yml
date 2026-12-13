@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: 'Release version (leave empty to read from Cargo.toml, e.g. 1.1.2)'
+        description: 'Release version (leave empty to read from Cargo.toml, e.g. 1.1.3)'
         required: false
         default: ''
 
@@ -16,6 +16,7 @@ permissions:
 
 env:
   CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
   CARGO_TARGET_DIR: ${{ github.workspace }}/.build/rust-target
 
 jobs:
@@ -32,6 +33,16 @@ jobs:
 
       - name: Cache Cargo artifacts
         uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: '. -> .build/rust-target'
+
+      - name: Ensure Inno Setup is installed
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc -ErrorAction SilentlyContinue
+          if (-not $iscc -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+              choco install innosetup -y --no-progress
+          }
 
       - name: Resolve release version and tag
         id: meta
@@ -56,26 +67,40 @@ jobs:
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "release_name=pccv$ver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Run release test suite
+      - name: Run test suite
         shell: pwsh
-        run: cargo test --release --locked
+        run: cargo test --locked
 
-      - name: Build and verify Windows package
+      - name: Build and verify Windows packages (zip + standalone + setup)
         id: package
         shell: pwsh
         run: |
           $ver = '${{ steps.meta.outputs.version }}'
           $name = '${{ steps.meta.outputs.release_name }}'
-          .\build_rust.ps1 -Version $ver
+          .\build_rust.ps1 -Version $ver -RequireInstaller
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
           $zipPath = "dist/$name.zip"
-          $manifestSrc = "dist/$name/文件校验.json"
+          $standalonePath = "dist/$name-standalone.exe"
+          $setupPath = "dist/$name-setup.exe"
           $checksumPath = "dist/$name-sha256.json"
-          if (-not (Test-Path -LiteralPath $zipPath -PathType Leaf)) {
-              throw "Missing release archive: $zipPath"
+          foreach ($f in @($zipPath, $standalonePath, $setupPath)) {
+              if (-not (Test-Path -LiteralPath $f -PathType Leaf)) {
+                  throw "Missing release artifact: $f"
+              }
           }
-          Copy-Item -LiteralPath $manifestSrc -Destination $checksumPath -Force
+          $releaseHashes = @(foreach ($f in @($zipPath, $standalonePath, $setupPath)) {
+              [ordered]@{
+                  file   = (Split-Path -Leaf $f)
+                  bytes  = (Get-Item -LiteralPath $f).Length
+                  sha256 = (Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash.ToLowerInvariant()
+              }
+          })
+          ConvertTo-Json -InputObject $releaseHashes -Depth 3 | Set-Content -LiteralPath $checksumPath -Encoding UTF8
+
           "zip_path=$zipPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "standalone_path=$standalonePath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "setup_path=$setupPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "checksum_path=$checksumPath" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Publish GitHub Release
@@ -87,4 +112,6 @@ jobs:
           generate_release_notes: true
           files: |
             ${{ steps.package.outputs.zip_path }}
+            ${{ steps.package.outputs.standalone_path }}
+            ${{ steps.package.outputs.setup_path }}
             ${{ steps.package.outputs.checksum_path }}

@@ -12,6 +12,7 @@ use eframe::egui::{self, Color32, CornerRadius, Pos2, RichText, Stroke, Vec2};
 use serde_json::Value;
 
 use crate::{
+    APP_VERSION,
     backend::{Backend, Command, EditKind, Reply},
     dialogs::SettingsDialog,
     editor_ui::EditorWindow,
@@ -164,7 +165,7 @@ impl App {
         self.update_status = "正在连接 GitHub 获取最新版本…".into();
         self.update_cancel.store(false, Ordering::Release);
         spawn_check_update(
-            env!("CARGO_PKG_VERSION").into(),
+            APP_VERSION.into(),
             Arc::clone(&self.update_cancel),
             self.update_tx.clone(),
         );
@@ -330,7 +331,7 @@ impl App {
                     self.update_checking = false;
                     self.update_error.clear();
                     self.update_status = if has_update {
-                        format!("发现新版本 {}（当前 v{}）", latest.tag, env!("CARGO_PKG_VERSION"))
+                        format!("发现新版本 {}（当前 v{}）", latest.tag, APP_VERSION)
                     } else {
                         format!("当前已是最新版本（{}）", latest.tag)
                     };
@@ -1030,7 +1031,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(
-                        RichText::new(format!("当前版本  v{}", env!("CARGO_PKG_VERSION")))
+                        RichText::new(format!("当前版本  v{}", APP_VERSION))
                             .size(14.5)
                             .strong(),
                     );
@@ -1478,7 +1479,7 @@ impl eframe::App for App {
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new(format!("v{}", env!("CARGO_PKG_VERSION")))
+                        RichText::new(format!("v{}", APP_VERSION))
                             .size(11.5)
                             .color(MUTED),
                     );

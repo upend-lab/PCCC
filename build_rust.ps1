@@ -38,13 +38,18 @@ foreach ($Name in $RuntimeFiles) {
 if (-not $SkipBuild) {
     $Cargo = Get-Command cargo -ErrorAction SilentlyContinue
     $CargoPath = if ($Cargo) { $Cargo.Source } else { Join-Path $env:USERPROFILE '.cargo/bin/cargo.exe' }
+    $OriginalAppVersion = [Environment]::GetEnvironmentVariable('PCCV_APP_VERSION', 'Process')
     Push-Location $ProjectRoot
     try {
+        $env:PCCV_APP_VERSION = $Version
         & $CargoPath clean -p pccv1 --release --target-dir $CargoTarget
         if ($LASTEXITCODE -ne 0) { throw "Cargo clean failed: $LASTEXITCODE" }
         & $CargoPath build --release --locked --target-dir $CargoTarget
         if ($LASTEXITCODE -ne 0) { throw "Cargo build failed: $LASTEXITCODE" }
-    } finally { Pop-Location }
+    } finally {
+        [Environment]::SetEnvironmentVariable('PCCV_APP_VERSION', $OriginalAppVersion, 'Process')
+        Pop-Location
+    }
 }
 
 $BuiltExe = Join-Path $CargoTarget 'release/pccv1.exe'

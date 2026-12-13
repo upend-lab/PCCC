@@ -2,7 +2,9 @@
 
 目标：将 Windows USB Mapper 的自有运行时代码和构建流程迁移至 Rust；保持现有 JSON 配置、独立 scrcpy 3.3.3 控制通道、视频窗口、键鼠操作及编辑流程兼容。ADB、scrcpy 及其 DLL 继续作为外部运行工具提供。
 
-基准：迁移前当前工作区的 Python 源码（包括已有未提交修改），106 项离线测试通过。源码与默认配置快照保存在 `.build/rust-migration-baseline/`，用于对照；不以较旧 README 的行为描述取代当前实现。
+基准：迁移前当前工作区的 Python 源码（包括已有未提交修改），106 项离线测试通过。迁移时曾将源码与默认配置快照保存在本地 `.build/rust-migration-baseline/`，用于对照；不以较旧 README 的行为描述取代当前实现。
+
+当前仓库已移除旧 Python 源码、测试、审查脚本和 PyInstaller 打包配置，使用 Rust 运行与构建流程。旧 Python 实现可从 Git 历史检索；`tests/fixtures/python_compatibility.json` 保留迁移时生成的基准数据，由 Rust 测试直接读取，不依赖 Python 或原生成脚本。
 
 ## 进度
 

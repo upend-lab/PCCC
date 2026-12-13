@@ -132,3 +132,78 @@ impl Profile {
     pub fn remove_binding(&self,key:&str)->Result<Self>{let remove_group=self.bindings.get(key).is_some_and(|b|b.kind=="joystick");self.with_value(|v|{if let Some(bindings)=v["bindings"].as_object_mut(){if remove_group{bindings.retain(|_,b|b["kind"]!="joystick");v["joystick_options"]=json!({"opposite":self.options.opposite});}else{bindings.remove(key);}}})}
     pub fn assert_finite(value:&Value)->Result<()> {match value{Value::Array(a)=>for v in a{Self::assert_finite(v)?},Value::Object(o)=>for v in o.values(){Self::assert_finite(v)?},Value::Number(n)=>if n.as_f64().is_none_or(|n|!n.is_finite()){bail!("配置包含无效数字")},_=>{}}Ok(())}
 }
+
+pub const DEFAULT_PROFILE_JSON: &str = include_str!("../profiles/default.json");
+pub const DESKTOP_PROFILE_JSON: &str = include_str!("../profiles/desktop.json");
+pub const BLANK_LANDSCAPE_PROFILE_JSON: &str = r#"{
+  "schema": "pc-controller.profile",
+  "version": 1,
+  "name": "精简横屏模板",
+  "screen": {
+    "orientation": "landscape",
+    "notes": "精简横屏模板：仅包含基础视角控制与 WASD 摇杆，请打开按键编辑器调整或添加键位。"
+  },
+  "mouse": {
+    "origin": [0.6, 0.5],
+    "sensitivity": 0.0003,
+    "bounds": [0.3, 0.15, 0.95, 0.88],
+    "look": true
+  },
+  "bindings": {
+    "W": {"kind": "joystick", "x": 0.164, "y": 0.735, "to_x": 0.164, "to_y": 0.615},
+    "A": {"kind": "joystick", "x": 0.164, "y": 0.735, "to_x": 0.104, "to_y": 0.735},
+    "S": {"kind": "joystick", "x": 0.164, "y": 0.735, "to_x": 0.164, "to_y": 0.855},
+    "D": {"kind": "joystick", "x": 0.164, "y": 0.735, "to_x": 0.224, "to_y": 0.735}
+  }
+}
+"#;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ProfileTemplate {
+    FpsDefault,
+    DesktopPointer,
+    BlankLandscape,
+    CloneCurrent,
+}
+
+impl ProfileTemplate {
+    pub const ALL: [Self; 4] = [
+        Self::FpsDefault,
+        Self::DesktopPointer,
+        Self::BlankLandscape,
+        Self::CloneCurrent,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::FpsDefault => "横屏 FPS 标准模板（含摇杆与常用键）",
+            Self::DesktopPointer => "桌面指针模板（鼠标当手指 + WASD）",
+            Self::BlankLandscape => "精简横屏模板（仅基础视角与 WASD 摇杆）",
+            Self::CloneCurrent => "复制当前方案（保留现有键位微调）",
+        }
+    }
+
+    pub fn build_value(self, current: &Value) -> Result<Value> {
+        let raw = match self {
+            Self::FpsDefault => DEFAULT_PROFILE_JSON,
+            Self::DesktopPointer => DESKTOP_PROFILE_JSON,
+            Self::BlankLandscape => BLANK_LANDSCAPE_PROFILE_JSON,
+            Self::CloneCurrent => return Ok(current.clone()),
+        };
+        Ok(serde_json::from_str(raw)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn templates_compile_cleanly() {
+        let base: Value = serde_json::from_str(DEFAULT_PROFILE_JSON).unwrap();
+        for tpl in ProfileTemplate::ALL {
+            let val = tpl.build_value(&base).unwrap();
+            Profile::compile(val).unwrap();
+        }
+    }
+}

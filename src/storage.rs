@@ -22,7 +22,7 @@ pub fn save_profile(path:&Path,profile:&Profile,expected:Option<&Option<String>>
     if let Some(expected)=expected{ensure!(&revision(path)?==expected,"配置文件已被其他编辑修改，请重新打开后编辑，避免覆盖新内容");}
     write_unlocked(path,&profile.value,&|v|Profile::compile(v.clone()).map(|_|()),false)
 }
-pub fn validate_settings(value:&Value)->Result<()> {ensure!(value.is_object(),"设置必须是 JSON 对象");ensure!(value.get("serial").is_none_or(|v|v.is_null()||v.is_string()),"设备序列号必须是字符串");let video:VideoSettings=serde_json::from_value(value.get("video").cloned().unwrap_or(json!({})))?;video.validate()}
+pub fn validate_settings(value:&Value)->Result<()> {ensure!(value.is_object(),"设置必须是 JSON 对象");ensure!(value.get("serial").is_none_or(|v|v.is_null()||v.is_string()),"设备序列号必须是字符串");ensure!(value.get("profile").is_none_or(|v|v.is_null()||v.is_string()),"默认方案必须是字符串");let video:VideoSettings=serde_json::from_value(value.get("video").cloned().unwrap_or(json!({})))?;video.validate()}
 pub struct SettingsStore {pub path:PathBuf,values:Mutex<Value>}
 impl SettingsStore {
     pub fn new(path:PathBuf)->Self{Self{path,values:Mutex::new(json!({}))}}
@@ -49,4 +49,98 @@ pub fn prepare_data_dir(app:&Path,packaged:bool)->Result<PathBuf>{
     for candidate in candidates{let candidate=absolute(&candidate)?;if !seen.insert(candidate.clone()){continue}let check=[candidate.clone(),candidate.join("profiles"),candidate.join("adb-tmp")].iter().try_for_each(|p|check_writable(p));match check{Ok(())=>return Ok(candidate),Err(e)=>failures.push(format!("{}: {e:#}",candidate.display()))}}
     anyhow::bail!("应用数据目录写入失败。请将程序解压到可写目录，或设置 USBMAPPER_DATA_DIR。\n{}",failures.join("\n"))
 }
-pub fn seed_data(app:&Path,data:&Path)->Result<()> {let bundled=app.join("user-data");if absolute(&bundled)?==absolute(data)?{return Ok(())}let settings=bundled.join("settings.json");if settings.is_file()&&!data.join("settings.json").exists(){fs::copy(settings,data.join("settings.json"))?;}let profiles=bundled.join("profiles");if profiles.is_dir(){for entry in fs::read_dir(profiles)?{let path=entry?.path();if path.extension().is_some_and(|e|e=="json")&&!path.file_name().unwrap_or_default().to_string_lossy().contains(".before-"){let target=data.join("profiles").join(path.file_name().unwrap());if !target.exists(){fs::copy(path,target)?;}}}}Ok(())}
+pub fn seed_data(app:&Path,data:&Path)->Result<()> {
+    if absolute(&app.join("user-data"))?!=absolute(data)? {
+        let settings=app.join("user-data/settings.json");
+        if settings.is_file()&&!data.join("settings.json").exists(){fs::copy(settings,data.join("settings.json"))?;}
+        let user_profiles=app.join("user-data/profiles");
+        if user_profiles.is_dir(){
+            for entry in fs::read_dir(user_profiles)?{
+                let path=entry?.path();
+                if path.extension().is_some_and(|e|e.eq_ignore_ascii_case("json"))&&!path.file_name().unwrap_or_default().to_string_lossy().contains(".before-"){
+                    let target=data.join("profiles").join(path.file_name().unwrap());
+                    if !target.exists(){fs::copy(path,target)?;}}
+            }
+        }
+    }
+    let template_profiles=app.join("profiles");
+    if template_profiles.is_dir(){
+        let dst=data.join("profiles");
+        fs::create_dir_all(&dst)?;
+        for entry in fs::read_dir(template_profiles)?{
+            let path=entry?.path();
+            if path.extension().is_some_and(|e|e.eq_ignore_ascii_case("json")){
+                let target=dst.join(path.file_name().unwrap());
+                if !target.exists(){fs::copy(path,target)?;}
+            }
+        }
+    }
+    Ok(())
+}
+
+#[derive(Clone,Debug)]
+pub struct ProfileEntry {pub path:PathBuf,pub file_name:String,pub display_name:String}
+
+fn read_display_name(path:&Path)->Option<String>{
+    let value:Value=serde_json::from_slice(&fs::read(path).ok()?).ok()?;
+    let name=value.get("name")?.as_str()?.trim();
+    (!name.is_empty()).then(||name.to_owned())
+}
+
+pub fn scan_profiles(data:&Path,active_path:&Path,active:&Profile)->Vec<ProfileEntry>{
+    let dir=data.join("profiles");
+    let mut entries=Vec::new();
+    if let Ok(items)=fs::read_dir(&dir){
+        for item in items.flatten(){
+            let path=item.path();
+            if !path.is_file()||!path.extension().is_some_and(|e|e.eq_ignore_ascii_case("json")){continue}
+            let file_name=path.file_name().and_then(|s|s.to_str()).unwrap_or("profile.json").to_owned();
+            let display_name=read_display_name(&path).unwrap_or_else(||path.file_stem().and_then(|s|s.to_str()).unwrap_or(&file_name).to_owned());
+            entries.push(ProfileEntry{path,file_name,display_name});
+        }
+    }
+    entries.sort_by(|a,b|{
+        let a_def=a.file_name.eq_ignore_ascii_case("default.json");
+        let b_def=b.file_name.eq_ignore_ascii_case("default.json");
+        b_def.cmp(&a_def).then_with(||a.file_name.to_lowercase().cmp(&b.file_name.to_lowercase()))
+    });
+    let active_abs=absolute(active_path).unwrap_or_else(|_|active_path.to_path_buf());
+    if !entries.iter().any(|e|absolute(&e.path).unwrap_or_else(|_|e.path.clone())==active_abs){
+        let file_name=active_abs.file_name().and_then(|s|s.to_str()).unwrap_or("custom.json").to_owned();
+        entries.insert(0,ProfileEntry{path:active_abs,file_name,display_name:active.name().to_owned()});
+    }
+    entries
+}
+
+pub fn sanitize_profile_stem(name:&str)->String{
+    let cleaned:String=name.trim().chars().map(|c|if c.is_control()||matches!(c,'\\'|'/'|':'|'*'|'?'|'"'|'<'|'>'|'|'){'_'}else{c}).collect();
+    let trimmed=cleaned.trim_matches([' ','.']);
+    if trimmed.is_empty(){"profile".into()}else{trimmed.into()}
+}
+
+pub fn profile_setting_value(data:&Path,path:&Path)->String{
+    let profiles_dir=absolute(&data.join("profiles")).unwrap_or_else(|_|data.join("profiles"));
+    let target=absolute(path).unwrap_or_else(|_|path.to_path_buf());
+    if target.parent()==Some(profiles_dir.as_path()){
+        target.file_name().and_then(|s|s.to_str()).map(str::to_owned).unwrap_or_else(||target.to_string_lossy().into_owned())
+    }else{target.to_string_lossy().into_owned()}
+}
+
+pub fn resolve_saved_profile(data:&Path,saved:&str)->PathBuf{
+    let p=PathBuf::from(saved);
+    if p.is_absolute(){p}else{data.join("profiles").join(p)}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sanitize_and_validate_profile_setting() {
+        assert_eq!(sanitize_profile_stem("和平精英"), "和平精英");
+        assert_eq!(sanitize_profile_stem("Delta/Force:1*"), "Delta_Force_1_");
+        assert_eq!(sanitize_profile_stem("  ... "), "profile");
+        validate_settings(&json!({"profile": "和平精英.json", "serial": null})).unwrap();
+        assert!(validate_settings(&json!({"profile": 123})).is_err());
+    }
+}

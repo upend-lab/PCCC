@@ -18,6 +18,7 @@ pub mod backend;
 pub mod editor_model;
 pub mod editor_ui;
 pub mod dialogs;
+pub mod theme;
 pub mod ui;
 
 pub fn monotonic()->f64 {static START:std::sync::OnceLock<std::time::Instant>=std::sync::OnceLock::new();START.get_or_init(std::time::Instant::now).elapsed().as_secs_f64()}

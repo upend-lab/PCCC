@@ -54,7 +54,10 @@ function Invoke-DiagnoseSmoke([string]$ExePath, [string]$WorkingDir, [string]$La
         $null = $Process.Handle
         if (-not $Process.WaitForExit(30000)) { $Process.Kill(); throw "$Label diagnosis timed out." }
         $Process.WaitForExit()
-        if ($Process.ExitCode -ne 0) { throw "$Label diagnosis failed: $($Process.ExitCode)" }
+        if ($Process.ExitCode -ne 0) {
+            $ErrOut = Get-Content -LiteralPath (Join-Path $SmokeData 'diagnose.stderr.txt') -Raw -ErrorAction SilentlyContinue
+            throw "$Label diagnosis failed: $($Process.ExitCode)`n$ErrOut"
+        }
     } finally {
         [Environment]::SetEnvironmentVariable('USBMAPPER_DATA_DIR', $OriginalData, 'Process')
     }
@@ -233,7 +236,9 @@ if (-not $SkipInstaller) {
     }
     $IssFile = Join-Path $ProjectRoot 'installer/pccv1.iss'
     if ($IsccPath -and (Test-Path -LiteralPath $IssFile -PathType Leaf)) {
-        & $IsccPath "/DAppVersion=$Version" "/DSourceDir=$Output" "/DOutputDir=$DistRoot" "/DOutputBaseFilename=$ReleaseName-setup" $IssFile
+        $HasUserData = [bool](Get-ChildItem -LiteralPath (Join-Path $Output 'user-data') -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)
+        $IncludeUserData = if ($HasUserData) { '1' } else { '0' }
+        & $IsccPath "/DAppVersion=$Version" "/DSourceDir=$Output" "/DOutputDir=$DistRoot" "/DOutputBaseFilename=$ReleaseName-setup" "/DIncludeUserData=$IncludeUserData" $IssFile
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed: $LASTEXITCODE" }
         Write-Output "Installer: $SetupExe"
     } elseif ($RequireInstaller) {

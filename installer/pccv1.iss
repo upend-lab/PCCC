@@ -10,6 +10,13 @@
 #ifndef OutputBaseFilename
   #define OutputBaseFilename "pccv1.1.2-setup"
 #endif
+#ifndef IncludeUserData
+  #ifexist "{#SourceDir}\user-data\*"
+    #define IncludeUserData "1"
+  #else
+    #define IncludeUserData "0"
+  #endif
+#endif
 
 [Setup]
 AppId={{8F6D8E49-2E43-4F2C-9E3E-14E5C93E7A12}
@@ -40,7 +47,9 @@ Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "user-data\*"; Flags: ignoreversion recursesubdirs createallsubdirs
+#if IncludeUserData == "1"
 Source: "{#SourceDir}\user-data\*"; DestDir: "{app}\user-data"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
+#endif
 
 [Icons]
 Name: "{group}\USB Mapper"; Filename: "{app}\pccv1.exe"

@@ -14,6 +14,7 @@ use serde_json::Value;
 use crate::{
     APP_VERSION,
     backend::{Backend, Command, EditKind, Reply},
+    device::is_wireless_serial,
     dialogs::SettingsDialog,
     editor_ui::EditorWindow,
     embedded::{IS_STANDALONE, app_icon_rgba},
@@ -76,6 +77,10 @@ pub struct App {
     devices: Vec<String>,
     profile_list: Vec<ProfileEntry>,
     profile_modal: Option<ProfileModal>,
+    wireless_modal: bool,
+    wireless_connect_addr: String,
+    wireless_pair_addr: String,
+    wireless_pair_code: String,
     video_dirty: bool,
     overlay_opacity: f32,
     update_checking: bool,
@@ -93,6 +98,7 @@ pub struct App {
     error: String,
     log_lines: VecDeque<String>,
     log_text: String,
+    log_dirty: bool,
     last_log: String,
     editors: Vec<EditorWindow>,
     dialogs: Vec<SettingsDialog>,
@@ -145,6 +151,10 @@ impl App {
             devices: vec![],
             profile_list,
             profile_modal: None,
+            wireless_modal: false,
+            wireless_connect_addr: String::new(),
+            wireless_pair_addr: String::new(),
+            wireless_pair_code: String::new(),
             video_dirty: false,
             overlay_opacity,
             update_checking: false,
@@ -162,6 +172,7 @@ impl App {
             error: String::new(),
             log_lines: VecDeque::new(),
             log_text: String::new(),
+            log_dirty: false,
             last_log: "就绪，连接 Android 设备即可开始。".into(),
             editors: vec![],
             dialogs: vec![],
@@ -260,6 +271,7 @@ impl App {
             match action {
                 TrayAction::ShowWindow => {
                     self.hidden_in_tray = false;
+                    self.backend.set_ui_visible(true);
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
                     ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
@@ -267,6 +279,7 @@ impl App {
                 TrayAction::Exit => {
                     self.force_exit = true;
                     self.hidden_in_tray = false;
+                    self.backend.set_ui_visible(true);
                     self.update_cancel.store(true, Ordering::Release);
                     self.backend.shutdown();
                     ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
@@ -359,17 +372,13 @@ impl App {
             }
         }
 
-        let mut log_changed = false;
         while let Ok(line) = self.backend.logs.try_recv() {
             self.last_log = line.clone();
             self.log_lines.push_back(line);
-            if self.log_lines.len() > 800 {
+            if self.log_lines.len() > 500 {
                 self.log_lines.pop_front();
             }
-            log_changed = true;
-        }
-        if log_changed {
-            self.log_text = self.log_lines.iter().cloned().collect::<Vec<_>>().join("\n");
+            self.log_dirty = true;
         }
 
         while let Ok(outcome) = self.update_rx.try_recv() {
@@ -441,10 +450,11 @@ impl App {
 
     fn home_page(&mut self, ui: &mut egui::Ui) {
         let busy = self.backend.busy.load(Ordering::Acquire);
-        let (connected, mirror_active, usb_label, dev_size, max_fps, metrics_summary) = {
+        let (connected, serial_opt, mirror_active, usb_label, dev_size, max_fps, metrics_summary) = {
             let s = self.backend.status.lock().unwrap();
             (
                 s.serial.is_some(),
+                s.serial.clone(),
                 s.mirror,
                 s.usb.clone(),
                 s.device_size,
@@ -452,6 +462,7 @@ impl App {
                 s.metrics.summary(),
             )
         };
+        let is_wireless = serial_opt.as_deref().is_some_and(is_wireless_serial);
         let (mirror_ready, capturing, finger) = {
             let i = self.backend.input.lock().unwrap();
             (
@@ -489,10 +500,17 @@ impl App {
                             self.backend.stop_capture();
                             self.backend.request(Command::Disconnect);
                         }
+                        if !is_wireless && ui.add_enabled(!busy, quiet_button("切无线(拔线玩)")).clicked() {
+                            self.backend.stop_capture();
+                            self.backend.request(Command::SwitchToWireless);
+                        }
                     } else if ui.add_enabled(!busy, primary_button("连接设备")).clicked() {
                         let preferred =
                             (!self.selected_device.is_empty()).then(|| self.selected_device.clone());
                         self.backend.request(Command::Connect(preferred));
+                    }
+                    if ui.add_enabled(!busy, quiet_button("无线连接")).clicked() {
+                        self.wireless_modal = true;
                     }
                     if ui.add_enabled(!busy, quiet_button("刷新")).clicked() {
                         self.backend.request(Command::Refresh);
@@ -504,7 +522,7 @@ impl App {
                     };
                     egui::ComboBox::from_id_salt("home_device_combo")
                         .selected_text(selected_label)
-                        .width(170.)
+                        .width(155.)
                         .show_ui(ui, |ui| {
                             ui.selectable_value(&mut self.selected_device, String::new(), "自动选择");
                             for d in &self.devices {
@@ -569,6 +587,27 @@ impl App {
                         .size(11.5)
                         .color(MUTED),
                 );
+            }
+            if is_wireless && self.video.bitrate_mbps > 16 {
+                ui.add_space(6.);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("当前为无线连接，建议降低码率以获得更稳的 5GHz 低延迟。")
+                            .size(11.5)
+                            .color(ACCENT),
+                    );
+                    if ui
+                        .add_enabled(!busy, quiet_button("应用无线推荐画质 (1920px / 60FPS / 12Mbps)"))
+                        .clicked()
+                    {
+                        self.video.max_size = 1920;
+                        self.video.max_fps = 60;
+                        self.video.bitrate_mbps = 12;
+                        self.video_dirty = false;
+                        self.backend.stop_capture();
+                        self.backend.request(Command::Video(self.video.clone(), mirror_active));
+                    }
+                });
             }
         });
 
@@ -1123,6 +1162,10 @@ impl App {
     }
 
     fn logs_page(&mut self, ui: &mut egui::Ui) {
+        if self.log_dirty {
+            self.log_text = self.log_lines.iter().cloned().collect::<Vec<_>>().join("\n");
+            self.log_dirty = false;
+        }
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("全局快捷键").size(14.5).strong());
@@ -1155,6 +1198,7 @@ impl App {
                     if ui.add(quiet_button("清空")).clicked() {
                         self.log_lines.clear();
                         self.log_text.clear();
+                        self.log_dirty = false;
                     }
                     if ui.add(quiet_button("复制")).clicked() {
                         ui.ctx().copy_text(self.log_text.clone());
@@ -1357,6 +1401,100 @@ impl App {
                         });
                 }
             });
+        }
+    }
+
+    fn show_wireless_modal(&mut self, ctx: &egui::Context, busy: bool) {
+        if !self.wireless_modal {
+            return;
+        }
+        let mut open = true;
+        egui::Window::new("无线连接与配对（Wi-Fi ADB）")
+            .open(&mut open)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0., 0.])
+            .show(ctx, |ui| {
+                ui.set_min_width(380.);
+                ui.label(
+                    RichText::new("建议手机与电脑连接同一 5GHz Wi-Fi（功能与有线完全一致，码率推荐 10~14 Mbps）。")
+                        .size(12.0)
+                        .color(MUTED),
+                );
+                ui.add_space(10.);
+
+                ui.label(RichText::new("方式一：直接无线连接").size(13.5).strong());
+                ui.label(
+                    RichText::new("输入手机「无线调试」主界面的 IP:端口，或已开 5555 端口的局域网 IP。")
+                        .size(11.5)
+                        .color(MUTED),
+                );
+                ui.add_space(4.);
+                ui.horizontal(|ui| {
+                    ui.add(
+                        egui::TextEdit::singleline(&mut self.wireless_connect_addr)
+                            .hint_text("例如 192.168.1.25:5555 或 192.168.1.25")
+                            .desired_width(260.),
+                    );
+                    if ui
+                        .add_enabled(!busy, primary_button("无线连接"))
+                        .clicked()
+                    {
+                        self.backend.stop_capture();
+                        self.backend
+                            .request(Command::WirelessConnect(self.wireless_connect_addr.clone()));
+                        self.wireless_modal = false;
+                    }
+                });
+
+                ui.add_space(12.);
+                ui.separator();
+                ui.add_space(10.);
+
+                ui.label(RichText::new("方式二：Android 11+ 免数据线首次配对").size(13.5).strong());
+                ui.label(
+                    RichText::new("在手机「开发者选项 → 无线调试 → 使用配对码配对」查看以下两项，配对成功后再用方式一连接。")
+                        .size(11.5)
+                        .color(MUTED),
+                );
+                ui.add_space(6.);
+                egui::Grid::new("wireless_pair_grid")
+                    .spacing([10., 8.])
+                    .show(ui, |ui| {
+                        ui.label("配对 IP:端口");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.wireless_pair_addr)
+                                .hint_text("例如 192.168.1.25:37123")
+                                .desired_width(220.),
+                        );
+                        ui.end_row();
+                        ui.label("6 位配对码");
+                        ui.add(
+                            egui::TextEdit::singleline(&mut self.wireless_pair_code)
+                                .hint_text("例如 482910")
+                                .desired_width(220.),
+                        );
+                        ui.end_row();
+                    });
+                ui.add_space(8.);
+                ui.horizontal(|ui| {
+                    ui.label(
+                        RichText::new("提示：若已插 USB，可直接在控制台点「切无线(拔线玩)」一步到位。")
+                            .size(11.5)
+                            .color(MUTED),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.add_enabled(!busy, quiet_button("执行配对")).clicked() {
+                            self.backend.request(Command::WirelessPair {
+                                addr: self.wireless_pair_addr.clone(),
+                                code: self.wireless_pair_code.clone(),
+                            });
+                        }
+                    });
+                });
+            });
+        if !open {
+            self.wireless_modal = false;
         }
     }
 
@@ -1573,7 +1711,12 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
             self.hidden_in_tray = true;
+            self.backend.set_ui_visible(false);
             trim_working_set();
+            self.backend.tray.notify(
+                "PCC 已在后台运行",
+                "已收至右侧任务栏并释放内存。点击托盘图标可恢复主窗口，按 F12 随时开关捕获。",
+            );
             (self.backend.log)(
                 "PCC 已最小化到任务栏托盘后台运行（点击托盘图标恢复，F12 可随时开关捕获）".into(),
             );
@@ -1785,6 +1928,7 @@ impl eframe::App for App {
             });
 
         self.show_profile_modals(&ctx, busy);
+        self.show_wireless_modal(&ctx, busy);
 
         let mut saves = vec![];
         for editor in &mut self.editors {

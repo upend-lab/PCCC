@@ -2,13 +2,13 @@ use std::{fs,io::Write,path::{Path,PathBuf},sync::{Arc,Mutex,atomic::{AtomicBool
 use anyhow::{Result,Context,ensure};
 use crossbeam_channel::{Sender,Receiver};
 use serde_json::json;
-use crate::{coordinate::CoordinateMapper,device::{Adb,Tools,Logger,ControlSession,MirrorProcess,list_devices,pick_device},event::Event,input::InputState,monotonic,overlay::KeyOverlay,profile::Profile,scheduler::Scheduler,storage::{ProfileSession,ProfileSessions,SettingsStore,profile_setting_value,save_profile},tray::{SystemTray,TrayAction},usb,video::{VideoSettings,MirrorMetrics},win_input::HookManager};
+use crate::{coordinate::CoordinateMapper,device::{Adb,Tools,Logger,ControlSession,MirrorProcess,is_wireless_serial,list_devices,pick_device},event::Event,input::InputState,monotonic,overlay::KeyOverlay,profile::Profile,scheduler::Scheduler,storage::{ProfileSession,ProfileSessions,SettingsStore,profile_setting_value,save_profile},tray::{SystemTray,TrayAction},usb,video::{VideoSettings,MirrorMetrics},win_input::HookManager};
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum EditKind {Editor,Sensitivity,Motion,Alignment}
 #[derive(Clone,Copy,Debug)]
 pub struct StartupOptions {pub overlay:bool,pub click_markers:bool,pub overlay_opacity:f32,pub close_to_tray:bool}
 impl Default for StartupOptions {fn default()->Self{Self{overlay:true,click_markers:true,overlay_opacity:0.80,close_to_tray:true}}}
-pub enum Command {Refresh,Connect(Option<String>),Mirror(VideoSettings),StopMirror,Video(VideoSettings,bool),Disconnect,OpenProfile(PathBuf),CreateProfile{path:PathBuf,profile:Profile},DeleteProfile{target:PathBuf,fallback:PathBuf},Edit(EditKind),Save(ProfileSession,Profile),TestTap,AndroidKey(u32),Shutdown}
+pub enum Command {Refresh,Connect(Option<String>),SwitchToWireless,WirelessPair{addr:String,code:String},WirelessConnect(String),Mirror(VideoSettings),StopMirror,Video(VideoSettings,bool),Disconnect,OpenProfile(PathBuf),CreateProfile{path:PathBuf,profile:Profile},DeleteProfile{target:PathBuf,fallback:PathBuf},Edit(EditKind),Save(ProfileSession,Profile),TestTap,AndroidKey(u32),Shutdown}
 pub enum Reply {Devices(Vec<String>),Connected(String,String),MirrorStopped,Disconnected,Profile(Profile,PathBuf),Editing{kind:EditKind,session:ProfileSession,profile:Profile,png:Option<Vec<u8>>},Done(String),Error(String)}
 #[derive(Clone,Default)]
 pub struct Status {pub serial:Option<String>,pub usb:String,pub mirror:bool,pub metrics:MirrorMetrics,pub device_size:Option<[u32;2]>,pub max_fps:Option<u32>}
@@ -16,16 +16,49 @@ pub type WakeCallback=Arc<dyn Fn()+Send+Sync>;
 pub struct Backend {
     pub input:Arc<Mutex<InputState>>,pub scheduler:Scheduler,pub hooks:Arc<HookManager>,pub overlay:Arc<KeyOverlay>,pub tray:Arc<SystemTray>,pub close_to_tray:Arc<AtomicBool>,
     pub replies:Receiver<Reply>,pub logs:Receiver<String>,pub ui_tray_events:Receiver<TrayAction>,pub status:Arc<Mutex<Status>>,pub busy:Arc<AtomicBool>,pub cancel:Arc<AtomicBool>,pub log:Logger,
-    wake:Arc<Mutex<Option<WakeCallback>>>,last_toggle:Arc<Mutex<Option<Instant>>>,
+    wake:Arc<Mutex<Option<WakeCallback>>>,ui_visible:Arc<AtomicBool>,last_toggle:Arc<Mutex<Option<Instant>>>,
     settings:Arc<SettingsStore>,commands:Sender<Command>,stopping:Arc<AtomicBool>,worker:Option<thread::JoinHandle<()>>,panel_worker:Option<thread::JoinHandle<()>>,tray_worker:Option<thread::JoinHandle<()>>,
 }
-fn logger(path:&Path,wake:Arc<Mutex<Option<WakeCallback>>>)->(Logger,Receiver<String>){let (ui_tx,ui_rx)=crossbeam_channel::bounded(4096);let (file_tx,file_rx)=crossbeam_channel::bounded::<String>(4096);let path=path.join("controller.log");thread::spawn(move||{let _=fs::create_dir_all(path.parent().unwrap());let mut file=fs::OpenOptions::new().create(true).append(true).open(&path).ok();for line in file_rx{if fs::metadata(&path).is_ok_and(|m|m.len()>2*1024*1024){file.take();let _=fs::rename(&path,path.with_extension("log.1"));file=fs::OpenOptions::new().create(true).append(true).open(&path).ok();}if let Some(file)=&mut file{let _=writeln!(file,"{line}");let _=file.flush();}}});let log:Logger=Arc::new(move|message|{let mut local=windows_sys::Win32::Foundation::SYSTEMTIME::default();unsafe{windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut local);}let line=format!("[{:02}:{:02}:{:02}] {message}",local.wHour,local.wMinute,local.wSecond);let _=ui_tx.try_send(line.clone());let _=file_tx.try_send(line);if let Ok(guard)=wake.lock(){if let Some(cb)=guard.as_ref(){cb();}}});(log,ui_rx)}
+fn logger(path:&Path,wake:Arc<Mutex<Option<WakeCallback>>>,ui_visible:Arc<AtomicBool>)->(Logger,Receiver<String>){
+    let (ui_tx,ui_rx)=crossbeam_channel::bounded(2048);let (file_tx,file_rx)=crossbeam_channel::bounded::<String>(2048);
+    let path=path.join("controller.log");
+    thread::spawn(move||{
+        let _=fs::create_dir_all(path.parent().unwrap());
+        let mut written=fs::metadata(&path).map(|m|m.len()).unwrap_or(0);
+        let mut file=fs::OpenOptions::new().create(true).append(true).open(&path).ok();
+        for line in file_rx{
+            if written>2*1024*1024{
+                file.take();
+                let _=fs::rename(&path,path.with_extension("log.1"));
+                file=fs::OpenOptions::new().create(true).append(true).open(&path).ok();
+                written=0;
+            }
+            if let Some(file)=&mut file{
+                if writeln!(file,"{line}").is_ok(){
+                    written+=line.len() as u64+1;
+                    let _=file.flush();
+                }
+            }
+        }
+    });
+    let log:Logger=Arc::new(move|message|{
+        let mut local=windows_sys::Win32::Foundation::SYSTEMTIME::default();
+        unsafe{windows_sys::Win32::System::SystemInformation::GetLocalTime(&mut local);}
+        let line=format!("[{:02}:{:02}:{:02}] {message}",local.wHour,local.wMinute,local.wSecond);
+        let _=ui_tx.try_send(line.clone());let _=file_tx.try_send(line);
+        if ui_visible.load(Ordering::Acquire){
+            if let Ok(guard)=wake.lock(){if let Some(cb)=guard.as_ref(){cb();}}
+        }
+    });
+    (log,ui_rx)
+}
 pub fn user_profile_path(app:&Path,data:&Path,path:&Path)->Result<PathBuf>{let path=if path.is_absolute(){path.to_path_buf()}else{std::env::current_dir()?.join(path)};let template=app.join("profiles");if path.parent().is_some_and(|p|p==template){let target=data.join("profiles").join(path.file_name().context("配置文件名无效")?);if !target.exists(){fs::copy(&path,&target)?;}Ok(target)}else{Ok(path)}}
 impl Backend {
     pub fn new(profile:Profile,path:PathBuf,tools:Tools,data:PathBuf,app:PathBuf,settings:Arc<SettingsStore>,opts:StartupOptions)->Result<Self>{
         let wake:Arc<Mutex<Option<WakeCallback>>>=Arc::new(Mutex::new(None));
+        let ui_visible=Arc::new(AtomicBool::new(true));
         let wake_trigger:WakeCallback={let w=wake.clone();Arc::new(move||{if let Ok(guard)=w.lock(){if let Some(cb)=guard.as_ref(){cb();}}})};
-        let (log,logs)=logger(&data,wake.clone());let (commands,receiver)=crossbeam_channel::unbounded();let (replies_tx,replies)=crossbeam_channel::unbounded();let (ui_tray_tx,ui_tray_events)=crossbeam_channel::unbounded();let (failure_tx,failure_rx)=crossbeam_channel::bounded(16);let error_log=log.clone();
+        let (log,logs)=logger(&data,wake.clone(),ui_visible.clone());let (commands,receiver)=crossbeam_channel::unbounded();let (replies_tx,replies)=crossbeam_channel::unbounded();let (ui_tray_tx,ui_tray_events)=crossbeam_channel::unbounded();let (failure_tx,failure_rx)=crossbeam_channel::bounded(16);let error_log=log.clone();
         let scheduler=Scheduler::new(2048,250,Arc::new(move|error|{error_log(format!("发送失败：{error}"));let _=failure_tx.try_send(error);}))?;
         let overlay=Arc::new(KeyOverlay::new(profile.clone(),opts.overlay,opts.click_markers,opts.overlay_opacity));
         let tray=Arc::new(SystemTray::new(opts.overlay,wake_trigger.clone()));
@@ -85,8 +118,9 @@ impl Backend {
                 }
             }
         })?;
-        Ok(Self{input,scheduler,hooks,overlay,tray,close_to_tray,replies,logs,ui_tray_events,status,busy,cancel,stopping,log,wake,last_toggle,settings,commands,worker:Some(handle),panel_worker:Some(panel_worker),tray_worker:Some(tray_worker)})
+        Ok(Self{input,scheduler,hooks,overlay,tray,close_to_tray,replies,logs,ui_tray_events,status,busy,cancel,stopping,log,wake,ui_visible,last_toggle,settings,commands,worker:Some(handle),panel_worker:Some(panel_worker),tray_worker:Some(tray_worker)})
     }
+    pub fn set_ui_visible(&self,visible:bool){self.ui_visible.store(visible,Ordering::Release);}
     pub fn set_wake(&self,cb:WakeCallback){*self.wake.lock().unwrap()=Some(cb);}
     pub fn wake_fn(&self)->WakeCallback{let w=self.wake.clone();Arc::new(move||{if let Ok(guard)=w.lock(){if let Some(cb)=guard.as_ref(){cb();}}})}
     pub fn set_overlay(&self,enabled:bool)->Result<()>{self.overlay.set_enabled(enabled);self.tray.sync_state(self.input.lock().unwrap().capturing,enabled);self.settings.update(json!({"overlay":enabled}))}
@@ -162,9 +196,55 @@ impl Worker {
         let _=self.replies.send(Reply::MirrorStopped);(self.wake)();
     }
     fn disconnect(&mut self){self.hooks.stop();{let mut input=self.input.lock().unwrap();let _=input.release_inputs();input.connected=false;input.geometry=None;input.geometry_pending=false;input.mode="DISCONNECTED".into();}if self.screen_off_applied{self.set_display_power(true);}let _=self.scheduler.flush(Duration::from_secs(1));let _=self.scheduler.bind(None);self.hooks.mirror(0);self.overlay.set_mirror(0);self.overlay.set_geometry(None);self.generation+=1;self.screen_off_applied=false;self.mirror.take();self.control.take();*self.status.lock().unwrap()=Status::default();let _=self.replies.send(Reply::Disconnected);(self.wake)();}
+    fn connect_device(&mut self,preferred:Option<&str>)->Result<()>{
+        self.disconnect();
+        let mut adb=self.adb()?;
+        let serial=pick_device(&adb,preferred,&self.log)?;
+        adb.serial=Some(serial.clone());
+        let (control,transport,size,max_fps)=ControlSession::connect(adb,self.tools.server.as_deref().context("找不到 scrcpy-server")?,&self.log)?;
+        self.scheduler.bind(Some(Box::new(transport)))?;
+        let mut link_label=if is_wireless_serial(&serial){"无线局域网 (Wi-Fi)".to_owned()}else{"USB 速率待核实".to_owned()};
+        if !is_wireless_serial(&serial)&&serial.chars().all(|c|c.is_ascii_alphanumeric()){
+            if let Some(library)=self.tools.scrcpy.as_ref().and_then(|p|p.parent()).map(|p|p.join("libusb-1.0.dll")){
+                if let Some(link)=usb::find_link(&library,&serial){link_label=format!("实际连接：{}",link.speed_label());}
+            }
+        }
+        self.control=Some(control);
+        {let mut input=self.input.lock().unwrap();input.connected=true;input.mode="IDLE".into();}
+        *self.status.lock().unwrap()=Status{serial:Some(serial.clone()),usb:link_label.clone(),device_size:Some(size),max_fps,..Default::default()};
+        if let Err(error)=self.settings.update(json!({"serial":serial})){(self.log)(format!("连接成功，但设备选择未能保存：{error:#}"));}
+        let spec=max_fps.map_or(format!("{}×{}",size[0],size[1]),|hz|format!("{}×{} · 最高 {}Hz",size[0],size[1],hz));
+        (self.log)(format!("已连接 {serial}（{spec}）；纯 MOVE 最高 250 Hz，按下/松开即时；{link_label}"));
+        self.replies.send(Reply::Connected(serial,link_label))?;
+        Ok(())
+    }
     fn execute(&mut self,command:Command)->Result<()> {match command {
         Command::Refresh=>{let devices=list_devices(&self.adb()?)?;for device in &devices{if device.state!="device"{(self.log)(format!("设备 {}：{}",device.serial,device.state));}}self.replies.send(Reply::Devices(devices.into_iter().filter(|d|d.state=="device").map(|d|d.serial).collect()))?;}
-        Command::Connect(preferred)=>{if self.control.as_mut().is_some_and(ControlSession::alive){self.replies.send(Reply::Done("设备已连接".into()))?;return Ok(())}self.disconnect();let mut adb=self.adb()?;let serial=pick_device(&adb,preferred.as_deref(),&self.log)?;adb.serial=Some(serial.clone());let (control,transport,size,max_fps)=ControlSession::connect(adb,self.tools.server.as_deref().context("找不到 scrcpy-server")?,&self.log)?;self.scheduler.bind(Some(Box::new(transport)))?;let mut usb_label="USB 速率待核实".to_owned();if serial.chars().all(|c|c.is_ascii_alphanumeric()){if let Some(library)=self.tools.scrcpy.as_ref().and_then(|p|p.parent()).map(|p|p.join("libusb-1.0.dll")){if let Some(link)=usb::find_link(&library,&serial){usb_label=format!("实际连接：{}",link.speed_label());}}}self.control=Some(control);{let mut input=self.input.lock().unwrap();input.connected=true;input.mode="IDLE".into();}*self.status.lock().unwrap()=Status{serial:Some(serial.clone()),usb:usb_label.clone(),device_size:Some(size),max_fps,..Default::default()};if let Err(error)=self.settings.update(json!({"serial":serial})){(self.log)(format!("连接成功，但设备选择未能保存：{error:#}"));}let spec=max_fps.map_or(format!("{}×{}",size[0],size[1]),|hz|format!("{}×{} · 最高 {}Hz",size[0],size[1],hz));(self.log)(format!("已连接 {serial}（{spec}）；纯 MOVE 最高 250 Hz，按下/松开即时；{usb_label}"));self.replies.send(Reply::Connected(serial,usb_label))?;}
+        Command::Connect(preferred)=>{if self.control.as_mut().is_some_and(ControlSession::alive){self.replies.send(Reply::Done("设备已连接".into()))?;return Ok(())}self.connect_device(preferred.as_deref())?;}
+        Command::SwitchToWireless=>{
+            let current=self.status.lock().unwrap().serial.clone().context("请先通过 USB 连接手机")?;
+            ensure!(!is_wireless_serial(&current),"当前已是无线连接（{current}）");
+            let adb=self.adb()?;
+            let prev_mirror=self.mirror.as_ref().map(|m|m.settings.clone());
+            (self.log)("正在开启手机无线 ADB (端口 5555)…".into());
+            let wifi_serial=adb.enable_tcpip(5555)?;
+            self.connect_device(Some(&wifi_serial))?;
+            if let Some(video)=prev_mirror{let _=self.start_mirror(video);}
+            (self.log)(format!("✅ 已切换无线连接 {wifi_serial}！现在可以拔掉 USB 数据线（推荐 5GHz Wi-Fi，码率 10~14 Mbps）"));
+            self.replies.send(Reply::Done(format!("已切换无线 {wifi_serial}，可拔掉数据线")))?;
+        }
+        Command::WirelessPair{addr,code}=>{
+            let adb=self.adb()?;
+            let msg=adb.wireless_pair(&addr,&code)?;
+            (self.log)(format!("无线调试配对成功：{msg}"));
+            self.replies.send(Reply::Done("无线配对成功！请输入无线调试主界面的 IP:端口 点击「无线连接」".into()))?;
+        }
+        Command::WirelessConnect(addr)=>{
+            let adb=self.adb()?;
+            let connected_addr=adb.wireless_connect(&addr)?;
+            self.connect_device(Some(&connected_addr))?;
+            self.replies.send(Reply::Done(format!("已无线连接 {connected_addr}")))?;
+        }
         Command::Mirror(video)=>{self.start_mirror(video)?;self.replies.send(Reply::Done("画面镜像已启动".into()))?;}
         Command::StopMirror=>{self.stop_mirror_only("已停止画面镜像，USB 控制连接仍保持");self.replies.send(Reply::Done("画面镜像已停止，控制连接保持".into()))?;}
         Command::Video(video,restart)=>{video.validate()?;self.settings.update(json!({"video":video}))?;if restart&&self.control.is_some(){self.stop_mirror_only("");self.start_mirror(video)?;self.replies.send(Reply::Done("已应用新画质并重启镜像".into()))?;}else{if let Some(mirror)=&mut self.mirror{if mirror.settings.turn_screen_off!=video.turn_screen_off{let turn_off=video.turn_screen_off;mirror.settings.turn_screen_off=turn_off;self.set_display_power(!turn_off);}}self.replies.send(Reply::Done("投屏设置已保存".into()))?;}}
@@ -179,5 +259,5 @@ impl Worker {
         Command::Shutdown=>{}
     }Ok(())}
     fn start_mirror(&mut self,video:VideoSettings)->Result<()> {ensure!(self.control.is_some(),"请先连接 Android");if self.mirror.as_mut().is_some_and(MirrorProcess::alive){(self.log)("画面镜像已经运行；点击重启镜像可应用新画质".into());return Ok(())}self.generation+=1;self.hooks.mirror(0);self.overlay.set_mirror(0);self.overlay.set_geometry(None);let mirror=MirrorProcess::start(&self.adb()?,self.tools.scrcpy.as_deref().context("找不到 scrcpy.exe")?,video.clone(),self.generation,self.mirror_lines.0.clone())?;{let mut input=self.input.lock().unwrap();input.geometry=None;input.geometry_pending=true;}self.mirror=Some(mirror);let mut status=self.status.lock().unwrap();status.mirror=true;status.metrics=MirrorMetrics::default();(self.log)(format!("画面镜像已启动：{}；等待视频尺寸同步",video.summary()));Ok(())}
-    fn mirror_line(&mut self,line:&str)->Result<()> {self.status.lock().unwrap().metrics.update(line);if line.contains("Texture:"){let video=self.status.lock().unwrap().metrics.texture.context("视频尺寸缺失")?;{let mut input=self.input.lock().unwrap();input.geometry_pending=true;input.suspended=true;input.reset_panel();input.release_inputs()?;}ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸同步等待发送器超时");let device=self.adb()?.device_size(Some(video))?;self.scheduler.geometry(device,video)?;ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸更新发送超时");let geometry=CoordinateMapper::new(device,video)?;{let mut input=self.input.lock().unwrap();input.geometry=Some(geometry.clone());input.geometry_pending=false;input.suspended=true;}self.overlay.set_geometry(Some(geometry));self.status.lock().unwrap().device_size=Some(device);(self.log)(format!("视频 {}x{}，设备坐标 {}x{} 已同步",video[0],video[1],device[0],device[1]));if self.mirror.as_ref().is_some_and(|m|m.settings.turn_screen_off){self.set_display_power(false);}}else if ["ERROR","WARN"," fps","Renderer:","Using video encoder:","Using audio encoder:","Video codec option set:","Audio","OpenGL"].iter().any(|m|line.contains(m)){(self.log)(line.into());}Ok(())}
+    fn mirror_line(&mut self,line:&str)->Result<()> {self.status.lock().unwrap().metrics.update(line);if line.contains("Texture:"){let video=self.status.lock().unwrap().metrics.texture.context("视频尺寸缺失")?;{let mut input=self.input.lock().unwrap();input.geometry_pending=true;input.suspended=true;input.reset_panel();input.release_inputs()?;}ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸同步等待发送器超时");let device=self.adb()?.device_size(Some(video))?;self.scheduler.geometry(device,video)?;ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸更新发送超时");let geometry=CoordinateMapper::new(device,video)?;{let mut input=self.input.lock().unwrap();input.geometry=Some(geometry.clone());input.geometry_pending=false;input.suspended=true;}self.overlay.set_geometry(Some(geometry));self.status.lock().unwrap().device_size=Some(device);(self.log)(format!("视频 {}x{}，设备坐标 {}x{} 已同步",video[0],video[1],device[0],device[1]));if self.mirror.as_ref().is_some_and(|m|m.settings.turn_screen_off){self.set_display_power(false);}}else if ["ERROR","WARN","Renderer:","Using video encoder:","Using audio encoder:","Video codec option set:","Audio","OpenGL"].iter().any(|m|line.contains(m)){(self.log)(line.into());}Ok(())}
 }

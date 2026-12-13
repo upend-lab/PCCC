@@ -21,6 +21,63 @@ impl Adb {
     pub fn device_display_info(&self,video:Option<[u32;2]>)->Result<([u32;2],Option<u32>)>{let wm=self.checked(&["shell","wm","size"],Duration::from_secs(15))?;let display=self.run(&["shell","dumpsys","display"],Duration::from_secs(15))?;let mut display=String::from_utf8_lossy(&display.stdout).into_owned();let max_hz=parse_max_refresh_hz(&display);if !regex::Regex::new(r"\breal\s+\d+\s*x\s*\d+")?.is_match(&display){if let Ok(input)=self.run(&["shell","dumpsys","input"],Duration::from_secs(15)){display.push_str(&String::from_utf8_lossy(&input.stdout));}}Ok((parse_device_size(&String::from_utf8_lossy(&wm.stdout),&display,video)?,max_hz))}
     pub fn device_size(&self,video:Option<[u32;2]>)->Result<[u32;2]>{Ok(self.device_display_info(video)?.0)}
     pub fn screenshot(&self)->Result<Vec<u8>>{let output=self.checked(&["exec-out","screencap","-p"],Duration::from_secs(15))?;ensure!(output.stdout.starts_with(b"\x89PNG\r\n\x1a\n"),"截图未返回 PNG 数据");Ok(output.stdout)}
+    pub fn device_wifi_ip(&self)->Result<String>{
+        if let Ok(out)=self.run(&["shell","ip","-f","inet","addr","show","wlan0"],Duration::from_secs(8)){
+            if let Some(ip)=parse_wifi_ipv4(&String::from_utf8_lossy(&out.stdout)){return Ok(ip)}
+        }
+        if let Ok(out)=self.run(&["shell","ip","route"],Duration::from_secs(8)){
+            if let Some(ip)=parse_wifi_ipv4(&String::from_utf8_lossy(&out.stdout)){return Ok(ip)}
+        }
+        bail!("未检测到手机 Wi-Fi 局域网 IP，请先确保手机与电脑连在同一个 Wi-Fi 下")
+    }
+    pub fn enable_tcpip(&self,port:u16)->Result<String>{
+        let ip=self.device_wifi_ip()?;
+        let port_str=port.to_string();
+        self.checked(&["tcpip",&port_str],Duration::from_secs(15)).context("开启手机无线 ADB 端口失败")?;
+        let addr=format!("{ip}:{port}");
+        let plain=self.without_serial();
+        let mut last=String::new();
+        for attempt in 0..4{
+            thread::sleep(Duration::from_millis(if attempt==0{900}else{600}));
+            let out=plain.run(&["connect",&addr],Duration::from_secs(10))?;
+            let text=detail(&out);
+            let lower=text.to_ascii_lowercase();
+            if out.status.success()&&(lower.contains("connected to")||lower.contains("already connected")){return Ok(addr)}
+            last=text;
+        }
+        bail!("无线连接 {addr} 失败：{last}")
+    }
+    pub fn wireless_pair(&self,addr:&str,code:&str)->Result<String>{
+        let addr=addr.trim();let code=code.trim();
+        ensure!(!addr.is_empty()&&addr.contains(':'),"请输入手机「无线调试配对」显示的 IP:端口（如 192.168.1.25:37123）");
+        ensure!(!code.is_empty(),"请输入 6 位配对码");
+        let out=self.without_serial().run(&["pair",addr,code],Duration::from_secs(20))?;
+        let text=detail(&out);
+        ensure!(out.status.success()&&text.to_ascii_lowercase().contains("successfully paired"),"无线配对失败：{text}");
+        Ok(text)
+    }
+    pub fn wireless_connect(&self,raw_addr:&str)->Result<String>{
+        let addr=normalize_wireless_addr(raw_addr)?;
+        let out=self.without_serial().run(&["connect",&addr],Duration::from_secs(15))?;
+        let text=detail(&out);
+        let lower=text.to_ascii_lowercase();
+        ensure!(out.status.success()&&(lower.contains("connected to")||lower.contains("already connected")),"无线连接 {addr} 失败：{text}");
+        Ok(addr)
+    }
+}
+pub fn is_wireless_serial(serial:&str)->bool{serial.contains(':')}
+pub fn normalize_wireless_addr(raw:&str)->Result<String>{
+    let trimmed=raw.trim();
+    ensure!(!trimmed.is_empty(),"请输入手机 IP 地址或 IP:端口");
+    if trimmed.contains(':'){Ok(trimmed.to_owned())}else{Ok(format!("{trimmed}:5555"))}
+}
+pub fn parse_wifi_ipv4(text:&str)->Option<String>{
+    let re=regex::Regex::new(r"\b(?:inet\s+|src\s+)(\d{1,3}(?:\.\d{1,3}){3})\b").ok()?;
+    for cap in re.captures_iter(text){
+        let ip=&cap[1];
+        if ip!="127.0.0.1"&&!ip.starts_with("169.254.")&&ip!="0.0.0.0"{return Some(ip.to_owned())}
+    }
+    None
 }
 pub fn run_command(mut command:Command,timeout:Duration,cancel:&AtomicBool)->Result<Output>{
     ensure!(!cancel.load(Ordering::Acquire),"操作已取消");command.stdout(Stdio::piped()).stderr(Stdio::piped());let mut child=command.spawn().context("启动外部工具失败")?;

@@ -4,7 +4,7 @@ use std::{
     ptr::{null, null_mut},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering},
     },
     thread,
 };
@@ -19,7 +19,10 @@ use windows_sys::Win32::{
     },
     UI::{
         Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey},
-        Shell::{NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW},
+        Shell::{
+            NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY,
+            NOTIFYICONDATAW, Shell_NotifyIconW,
+        },
         WindowsAndMessaging::{
             AppendMenuW, CreateIconFromResourceEx, CreatePopupMenu, CreateWindowExW, DefWindowProcW,
             DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW, GetCursorPos, GetMessageW,
@@ -36,6 +39,7 @@ use windows_sys::Win32::{
 use crate::embedded::APP_LOGO_ICO;
 
 const WM_TRAY: u32 = WM_APP + 11;
+const WM_BALLOON: u32 = WM_APP + 12;
 const HOTKEY_F12: i32 = 1;
 const VK_F12: u32 = 0x7b;
 const MENU_SHOW: usize = 1001;
@@ -113,6 +117,8 @@ struct TrayShared {
     capturing: AtomicBool,
     overlay_enabled: AtomicBool,
     thread_id: AtomicU32,
+    hwnd: AtomicIsize,
+    pending_balloon: Mutex<Option<(String, String)>>,
     tx: Sender<TrayAction>,
     wake: Arc<dyn Fn() + Send + Sync>,
 }
@@ -131,6 +137,8 @@ impl SystemTray {
             capturing: AtomicBool::new(false),
             overlay_enabled: AtomicBool::new(overlay_enabled),
             thread_id: AtomicU32::new(0),
+            hwnd: AtomicIsize::new(0),
+            pending_balloon: Mutex::new(None),
             tx,
             wake,
         });
@@ -143,6 +151,18 @@ impl SystemTray {
             shared,
             actions,
             worker: Mutex::new(worker),
+        }
+    }
+
+    pub fn notify(&self, title: &str, body: &str) {
+        if let Ok(mut slot) = self.shared.pending_balloon.lock() {
+            *slot = Some((title.to_owned(), body.to_owned()));
+        }
+        let hwnd = self.shared.hwnd.load(Ordering::Acquire);
+        if hwnd != 0 {
+            unsafe {
+                PostMessageW(hwnd as HWND, WM_BALLOON, 0, 0);
+            }
         }
     }
 
@@ -258,6 +278,24 @@ unsafe fn add_tray_icon(hwnd: HWND, icon: HICON) {
     }
 }
 
+unsafe fn show_tray_balloon(hwnd: HWND, title: &str, body: &str) {
+    let mut nid: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
+    nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
+    nid.hWnd = hwnd;
+    nid.uID = 1;
+    nid.uFlags = NIF_INFO;
+    nid.dwInfoFlags = NIIF_INFO;
+    let wt = wide(title);
+    let tlen = wt.len().min(nid.szInfoTitle.len() - 1);
+    nid.szInfoTitle[..tlen].copy_from_slice(&wt[..tlen]);
+    let wb = wide(body);
+    let blen = wb.len().min(nid.szInfo.len() - 1);
+    nid.szInfo[..blen].copy_from_slice(&wb[..blen]);
+    unsafe {
+        Shell_NotifyIconW(NIM_MODIFY, &nid);
+    }
+}
+
 unsafe fn remove_tray_icon(hwnd: HWND) {
     let mut nid: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
     nid.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
@@ -361,6 +399,19 @@ unsafe extern "system" fn tray_proc(
     }
 
     match message {
+        WM_BALLOON => {
+            let msg = CTX.with(|cell| {
+                cell.try_borrow()
+                    .ok()
+                    .and_then(|b| b.as_ref().and_then(|c| c.shared.pending_balloon.lock().ok()?.take()))
+            });
+            if let Some((title, body)) = msg {
+                unsafe {
+                    show_tray_balloon(hwnd, &title, &body);
+                }
+            }
+            0
+        }
         WM_HOTKEY => {
             if wp as i32 == HOTKEY_F12 {
                 emit_action(TrayAction::ToggleCapture);
@@ -429,6 +480,7 @@ fn tray_loop(shared: Arc<TrayShared>) {
             return;
         }
 
+        shared.hwnd.store(hwnd as isize, Ordering::Release);
         let (icon, owns_icon) = load_tray_icon();
         let wake_msg = RegisterWindowMessageW(wide("PCC_WAKE_MAIN_WINDOW").as_ptr());
         let taskbar_msg = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
@@ -453,6 +505,7 @@ fn tray_loop(shared: Arc<TrayShared>) {
         }
 
         let _ = UnregisterHotKey(hwnd, HOTKEY_F12);
+        shared.hwnd.store(0, Ordering::Release);
         remove_tray_icon(hwnd);
         DestroyWindow(hwnd);
         UnregisterClassW(class.as_ptr(), instance);

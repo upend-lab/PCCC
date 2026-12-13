@@ -381,6 +381,23 @@ fn parse_max_refresh_hz_detects_device_max() {
 }
 
 #[test]
+fn wireless_address_and_wifi_ip_parsing() {
+    use pccv1::device::{is_wireless_serial, normalize_wireless_addr, parse_wifi_ipv4};
+
+    assert!(is_wireless_serial("192.168.1.25:5555"));
+    assert!(!is_wireless_serial("ZX85R8YTQ44PHAWK"));
+    assert_eq!(normalize_wireless_addr("192.168.1.25").unwrap(), "192.168.1.25:5555");
+    assert_eq!(normalize_wireless_addr("192.168.1.25:38123").unwrap(), "192.168.1.25:38123");
+    assert!(normalize_wireless_addr("   ").is_err());
+
+    let ip_addr_out = "34: wlan0: <BROADCAST,MULTICAST,UP>\n    inet 192.168.31.88/24 brd 192.168.31.255 scope global wlan0";
+    assert_eq!(parse_wifi_ipv4(ip_addr_out).as_deref(), Some("192.168.31.88"));
+    let ip_route_out = "192.168.50.0/24 dev wlan0 proto kernel scope link src 192.168.50.102";
+    assert_eq!(parse_wifi_ipv4(ip_route_out).as_deref(), Some("192.168.50.102"));
+    assert_eq!(parse_wifi_ipv4("inet 127.0.0.1/8"), None);
+}
+
+#[test]
 fn video_audio_and_display_power_wire_encoding() {
     use pccv1::{transport::WireState, video::VideoSettings};
 

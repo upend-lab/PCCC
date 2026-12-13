@@ -456,6 +456,140 @@ try {{
     Ok(())
 }
 
+fn write_ps1_utf8_bom(path: &Path, content: &str) -> Result<()> {
+    let mut bytes = Vec::with_capacity(3 + content.len());
+    bytes.extend_from_slice(&[0xEF, 0xBB, 0xBF]);
+    bytes.extend_from_slice(content.as_bytes());
+    fs::write(path, bytes)?;
+    Ok(())
+}
+
+fn build_standalone_apply_script(
+    log_path: &Path,
+    pid: u32,
+    src_exe: &Path,
+    dst_exe: &Path,
+    work_dir: &Path,
+) -> String {
+    let log_escaped = log_path.to_string_lossy().replace('\'', "''");
+    let src_escaped = src_exe.to_string_lossy().replace('\'', "''");
+    let dst_escaped = dst_exe.to_string_lossy().replace('\'', "''");
+    let dir_escaped = work_dir.to_string_lossy().replace('\'', "''");
+    format!(
+        r#"$ErrorActionPreference = 'Stop'
+$log = '{log_escaped}'
+function Log($msg) {{
+    Add-Content -LiteralPath $log -Encoding UTF8 -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $msg) -ErrorAction SilentlyContinue
+}}
+try {{
+    Log "Start standalone update to {dst_escaped}"
+    $targetPid = {pid}
+    for ($i = 0; $i -lt 80; $i++) {{
+        if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
+        Start-Sleep -Milliseconds 250
+    }}
+    Start-Sleep -Milliseconds 350
+    Unblock-File -LiteralPath '{src_escaped}' -ErrorAction SilentlyContinue
+    $copied = $false
+    for ($retry = 0; $retry -lt 25; $retry++) {{
+        try {{
+            Copy-Item -LiteralPath '{src_escaped}' -Destination '{dst_escaped}' -Force
+            $copied = $true
+            break
+        }} catch {{
+            Log ("Copy retry " + $retry + ": " + $_.Exception.Message)
+            Start-Sleep -Milliseconds 300
+        }}
+    }}
+    if (-not $copied) {{ throw 'Failed to overwrite target executable' }}
+    Unblock-File -LiteralPath '{dst_escaped}' -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 250
+    Log "Launching updated exe"
+    Start-Process -FilePath '{dst_escaped}' -WorkingDirectory '{dir_escaped}'
+    Log "Launched successfully"
+}} catch {{
+    $errText = $_.Exception.Message
+    Log ("ERROR: " + $_.Exception.ToString())
+    try {{
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show("PCC update failed:`r`n$errText`r`n`r`nLog: $log", 'PCC Update Error', 'OK', 'Error') | Out-Null
+    }} catch {{}}
+}}
+"#
+    )
+}
+
+fn build_directory_apply_script(
+    log_path: &Path,
+    pid: u32,
+    src_dir: &Path,
+    dst_dir: &Path,
+    stage_dir: &Path,
+    exe_path: &Path,
+) -> String {
+    let log_escaped = log_path.to_string_lossy().replace('\'', "''");
+    let src_escaped = src_dir.to_string_lossy().replace('\'', "''");
+    let dst_escaped = dst_dir.to_string_lossy().replace('\'', "''");
+    let stage_escaped = stage_dir.to_string_lossy().replace('\'', "''");
+    let exe_escaped = exe_path.to_string_lossy().replace('\'', "''");
+    format!(
+        r#"$ErrorActionPreference = 'Stop'
+$log = '{log_escaped}'
+function Log($msg) {{
+    Add-Content -LiteralPath $log -Encoding UTF8 -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $msg) -ErrorAction SilentlyContinue
+}}
+try {{
+    Log "Start directory update to {dst_escaped}"
+    $targetPid = {pid}
+    for ($i = 0; $i -lt 80; $i++) {{
+        if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
+        Start-Sleep -Milliseconds 250
+    }}
+    Start-Sleep -Milliseconds 350
+    $src = '{src_escaped}'
+    $dst = '{dst_escaped}'
+    Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object {{
+        $rel = $_.FullName.Substring($src.Length).TrimStart('\', '/')
+        if ($rel -like 'user-data*' -and (Test-Path -LiteralPath (Join-Path $dst $rel))) {{
+            return
+        }}
+        $targetFile = Join-Path $dst $rel
+        $parent = Split-Path -Parent $targetFile
+        if (-not (Test-Path -LiteralPath $parent)) {{
+            New-Item -ItemType Directory -Path $parent -Force | Out-Null
+        }}
+        Unblock-File -LiteralPath $_.FullName -ErrorAction SilentlyContinue
+        $copied = $false
+        for ($retry = 0; $retry -lt 25; $retry++) {{
+            try {{
+                Copy-Item -LiteralPath $_.FullName -Destination $targetFile -Force
+                $copied = $true
+                break
+            }} catch {{
+                Log ("Retry " + $retry + " for " + $rel + ": " + $_.Exception.Message)
+                Start-Sleep -Milliseconds 300
+            }}
+        }}
+        if (-not $copied) {{ throw ('Failed to replace file: ' + $rel) }}
+    }}
+    Unblock-File -LiteralPath '{exe_escaped}' -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 250
+    Log "Launching updated exe"
+    Start-Process -FilePath '{exe_escaped}' -WorkingDirectory $dst
+    Remove-Item -LiteralPath '{stage_escaped}' -Recurse -Force -ErrorAction SilentlyContinue
+    Log "Launched successfully"
+}} catch {{
+    $errText = $_.Exception.Message
+    Log ("ERROR: " + $_.Exception.ToString())
+    try {{
+        Add-Type -AssemblyName System.Windows.Forms
+        [System.Windows.Forms.MessageBox]::Show("PCC update failed:`r`n$errText`r`n`r`nLog: $log", 'PCC Update Error', 'OK', 'Error') | Out-Null
+    }} catch {{}}
+}}
+"#
+    )
+}
+
 pub fn download_and_prepare_update(
     release: &ReleaseInfo,
     app_dir: &Path,
@@ -496,10 +630,7 @@ pub fn download_and_prepare_update(
     let is_exe = asset_name.to_ascii_lowercase().ends_with(".exe");
     let pid = std::process::id();
     let script_path = updates_dir.join("apply_update.ps1");
-    let log_escaped = updates_dir
-        .join("apply_update.log")
-        .to_string_lossy()
-        .replace('\'', "''");
+    let log_path = updates_dir.join("apply_update.log");
 
     if is_exe {
         if !packaged {
@@ -510,52 +641,10 @@ pub fn download_and_prepare_update(
         }
         emit_progress("正在准备替换并重启 PCC…", final_size.unwrap_or(0), final_size);
         let target_exe = std::env::current_exe().unwrap_or_else(|_| app_dir.join("pccv1.exe"));
-        let src_escaped = dl_path.to_string_lossy().replace('\'', "''");
-        let dst_escaped = target_exe.to_string_lossy().replace('\'', "''");
-        let dir_escaped = target_exe
-            .parent()
-            .unwrap_or(app_dir)
-            .to_string_lossy()
-            .replace('\'', "''");
-        let apply_script = format!(
-            r#"
-$ErrorActionPreference = 'Stop'
-$log = '{log_escaped}'
-function Log($msg) {{
-    Add-Content -LiteralPath $log -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $msg) -ErrorAction SilentlyContinue
-}}
-try {{
-    Log "Start standalone update to {dst_escaped}"
-    $targetPid = {pid}
-    for ($i = 0; $i -lt 80; $i++) {{
-        if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
-        Start-Sleep -Milliseconds 250
-    }}
-    Start-Sleep -Milliseconds 350
-    Unblock-File -LiteralPath '{src_escaped}' -ErrorAction SilentlyContinue
-    $copied = $false
-    for ($retry = 0; $retry -lt 25; $retry++) {{
-        try {{
-            Copy-Item -LiteralPath '{src_escaped}' -Destination '{dst_escaped}' -Force
-            $copied = $true
-            break
-        }} catch {{
-            Log ("Copy retry " + $retry + ": " + $_.Exception.Message)
-            Start-Sleep -Milliseconds 300
-        }}
-    }}
-    if (-not $copied) {{ throw "无法覆盖目标程序文件" }}
-    Unblock-File -LiteralPath '{dst_escaped}' -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 250
-    Log "Launching updated exe"
-    Start-Process -FilePath '{dst_escaped}' -WorkingDirectory '{dir_escaped}'
-    Log "Launched successfully"
-}} catch {{
-    Log ("ERROR: " + $_.Exception.ToString())
-}}
-"#
-        );
-        fs::write(&script_path, apply_script.as_bytes())?;
+        let work_dir = target_exe.parent().unwrap_or(app_dir);
+        let apply_script =
+            build_standalone_apply_script(&log_path, pid, &dl_path, &target_exe, work_dir);
+        write_ps1_utf8_bom(&script_path, &apply_script)?;
         return Ok(UpdateOutcome::PreparedRestart {
             version: release.version.clone(),
             script_path,
@@ -591,63 +680,16 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
     }
 
     emit_progress("正在准备替换并重启 PCC…", final_size.unwrap_or(0), final_size);
-    let src_escaped = payload_root.to_string_lossy().replace('\'', "''");
-    let dst_escaped = app_dir.to_string_lossy().replace('\'', "''");
-    let stage_escaped = staging_dir.to_string_lossy().replace('\'', "''");
-    let exe_escaped = app_dir.join("pccv1.exe").to_string_lossy().replace('\'', "''");
-    let apply_script = format!(
-        r#"
-$ErrorActionPreference = 'Stop'
-$log = '{log_escaped}'
-function Log($msg) {{
-    Add-Content -LiteralPath $log -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $msg) -ErrorAction SilentlyContinue
-}}
-try {{
-    Log "Start directory update to {dst_escaped}"
-    $targetPid = {pid}
-    for ($i = 0; $i -lt 80; $i++) {{
-        if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
-        Start-Sleep -Milliseconds 250
-    }}
-    Start-Sleep -Milliseconds 350
-    $src = '{src_escaped}'
-    $dst = '{dst_escaped}'
-    Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object {{
-        $rel = $_.FullName.Substring($src.Length).TrimStart('\', '/')
-        if ($rel -like 'user-data*' -and (Test-Path -LiteralPath (Join-Path $dst $rel))) {{
-            return
-        }}
-        $targetFile = Join-Path $dst $rel
-        $parent = Split-Path -Parent $targetFile
-        if (-not (Test-Path -LiteralPath $parent)) {{
-            New-Item -ItemType Directory -Path $parent -Force | Out-Null
-        }}
-        Unblock-File -LiteralPath $_.FullName -ErrorAction SilentlyContinue
-        $copied = $false
-        for ($retry = 0; $retry -lt 25; $retry++) {{
-            try {{
-                Copy-Item -LiteralPath $_.FullName -Destination $targetFile -Force
-                $copied = $true
-                break
-            }} catch {{
-                Log ("Retry " + $retry + " for " + $rel + ": " + $_.Exception.Message)
-                Start-Sleep -Milliseconds 300
-            }}
-        }}
-        if (-not $copied) {{ throw ("无法替换文件：" + $rel) }}
-    }}
-    Unblock-File -LiteralPath '{exe_escaped}' -ErrorAction SilentlyContinue
-    Start-Sleep -Milliseconds 250
-    Log "Launching updated exe"
-    Start-Process -FilePath '{exe_escaped}' -WorkingDirectory $dst
-    Remove-Item -LiteralPath '{stage_escaped}' -Recurse -Force -ErrorAction SilentlyContinue
-    Log "Launched successfully"
-}} catch {{
-    Log ("ERROR: " + $_.Exception.ToString())
-}}
-"#
+    let exe_path = app_dir.join("pccv1.exe");
+    let apply_script = build_directory_apply_script(
+        &log_path,
+        pid,
+        &payload_root,
+        app_dir,
+        &staging_dir,
+        &exe_path,
     );
-    fs::write(&script_path, apply_script.as_bytes())?;
+    write_ps1_utf8_bom(&script_path, &apply_script)?;
 
     Ok(UpdateOutcome::PreparedRestart {
         version: release.version.clone(),
@@ -658,9 +700,8 @@ try {{
 pub fn launch_update_script(script_path: &Path) -> Result<()> {
     const CREATE_NO_WINDOW: u32 = 0x08000000;
     const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
-    const DETACHED_PROCESS: u32 = 0x00000008;
     let mut cmd = Command::new("powershell");
-    cmd.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS);
+    cmd.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP);
     cmd.args([
         "-NoProfile",
         "-NonInteractive",
@@ -804,5 +845,31 @@ mod tests {
         );
         assert_eq!(info.download_size, Some(14000000));
         assert_eq!(info.download_sha256.as_deref(), Some("deadbeef"));
+    }
+
+    #[test]
+    fn generated_apply_scripts_have_utf8_bom_and_parse_cleanly_in_powershell() {
+        let dir = tempfile::tempdir().unwrap();
+        let cn_dst = dir.path().join("中文路径_PCC");
+        let log = dir.path().join("apply_update.log");
+        let exe = cn_dst.join("pccv1.exe");
+
+        let s1 = build_standalone_apply_script(&log, 99999, &dir.path().join("dl.exe"), &exe, &cn_dst);
+        let p1 = dir.path().join("standalone.ps1");
+        write_ps1_utf8_bom(&p1, &s1).unwrap();
+
+        let s2 = build_directory_apply_script(&log, 99999, &dir.path().join("stage"), &cn_dst, &dir.path().join("stage"), &exe);
+        let p2 = dir.path().join("dir.ps1");
+        write_ps1_utf8_bom(&p2, &s2).unwrap();
+
+        for p in [&p1, &p2] {
+            let raw = fs::read(p).unwrap();
+            assert!(raw.starts_with(&[0xEF, 0xBB, 0xBF]), "missing UTF-8 BOM");
+            let escaped = p.to_string_lossy().replace('\'', "''");
+            let check = format!(
+                "$tokens=$null; $errors=$null; [void][System.Management.Automation.Language.Parser]::ParseFile('{escaped}', [ref]$tokens, [ref]$errors); if ($errors.Count -gt 0) {{ throw ($errors | Out-String) }}"
+            );
+            run_ps(&check, Duration::from_secs(10), &AtomicBool::new(false)).unwrap();
+        }
     }
 }

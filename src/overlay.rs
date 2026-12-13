@@ -4,7 +4,7 @@ use std::{
     ptr::{null, null_mut},
     sync::{
         Arc, Mutex,
-        atomic::{AtomicBool, AtomicIsize, AtomicU32, Ordering},
+        atomic::{AtomicBool, AtomicIsize, AtomicU8, AtomicU32, Ordering},
     },
     thread,
     time::Instant,
@@ -22,13 +22,13 @@ use windows_sys::Win32::{
     System::{LibraryLoader::GetModuleHandleW, Threading::GetCurrentThreadId},
     UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW, GW_HWNDPREV, GWL_EXSTYLE,
-        GetMessageW, GetWindow, GetWindowLongW, HTTRANSPARENT, HWND_TOP, HWND_TOPMOST, IsIconic,
-        IsWindow, IsWindowVisible, KillTimer, LWA_ALPHA, LWA_COLORKEY, MA_NOACTIVATE, MSG,
-        PM_NOREMOVE, PeekMessageW, PostThreadMessageW, RegisterClassW, SW_HIDE, SWP_NOACTIVATE,
-        SWP_NOZORDER, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetTimer, SetWindowPos,
-        ShowWindow, TranslateMessage, UnregisterClassW, WM_ERASEBKGND, WM_MOUSEACTIVATE,
-        WM_NCHITTEST, WM_PAINT, WM_QUIT, WM_TIMER, WNDCLASSW, WS_EX_LAYERED, WS_EX_NOACTIVATE,
-        WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
+        GetMessageW, GetWindow, GetWindowLongW, HTTRANSPARENT, HWND_NOTOPMOST, HWND_TOP,
+        HWND_TOPMOST, IsIconic, IsWindow, IsWindowVisible, KillTimer, LWA_ALPHA, LWA_COLORKEY,
+        MA_NOACTIVATE, MSG, PM_NOREMOVE, PeekMessageW, PostThreadMessageW, RegisterClassW, SW_HIDE,
+        SWP_NOACTIVATE, SWP_NOZORDER, SWP_SHOWWINDOW, SetLayeredWindowAttributes, SetTimer,
+        SetWindowPos, ShowWindow, TranslateMessage, UnregisterClassW, WM_ERASEBKGND,
+        WM_MOUSEACTIVATE, WM_NCHITTEST, WM_PAINT, WM_QUIT, WM_TIMER, WNDCLASSW, WS_EX_LAYERED,
+        WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST, WS_EX_TRANSPARENT, WS_POPUP,
     },
 };
 
@@ -103,6 +103,7 @@ struct OverlayData {
 struct OverlayShared {
     enabled: AtomicBool,
     click_markers: AtomicBool,
+    opacity: AtomicU8,
     stopping: AtomicBool,
     mirror: AtomicIsize,
     thread_id: AtomicU32,
@@ -115,10 +116,12 @@ pub struct KeyOverlay {
 }
 
 impl KeyOverlay {
-    pub fn new(profile: Profile, enabled: bool, click_markers: bool) -> Self {
+    pub fn new(profile: Profile, enabled: bool, click_markers: bool, opacity: f32) -> Self {
+        let alpha = (opacity.clamp(0.3, 1.0) * 255.0).round() as u8;
         let shared = Arc::new(OverlayShared {
             enabled: AtomicBool::new(enabled),
             click_markers: AtomicBool::new(click_markers),
+            opacity: AtomicU8::new(alpha),
             stopping: AtomicBool::new(false),
             mirror: AtomicIsize::new(0),
             thread_id: AtomicU32::new(0),
@@ -139,6 +142,15 @@ impl KeyOverlay {
             shared,
             worker: Mutex::new(worker),
         }
+    }
+
+    pub fn opacity(&self) -> f32 {
+        self.shared.opacity.load(Ordering::Acquire) as f32 / 255.0
+    }
+
+    pub fn set_opacity(&self, opacity: f32) {
+        let alpha = (opacity.clamp(0.3, 1.0) * 255.0).round() as u8;
+        self.shared.opacity.store(alpha, Ordering::Release);
     }
 
     pub fn is_enabled(&self) -> bool {
@@ -241,8 +253,10 @@ impl Drop for KeyOverlay {
 struct OverlayCtx {
     shared: Arc<OverlayShared>,
     visible: bool,
+    was_topmost: bool,
     last_rect: [i32; 4],
     last_version: u64,
+    last_opacity: u8,
     had_pulses: bool,
 }
 
@@ -637,16 +651,36 @@ unsafe extern "system" fn overlay_proc(
         WM_MOUSEACTIVATE => MA_NOACTIVATE as LRESULT,
         WM_ERASEBKGND => 1,
         WM_TIMER => {
-            CTX.with(|cell| {
-                let mut borrow = cell.borrow_mut();
-                let Some(ctx) = borrow.as_mut() else { return };
+            enum TimerAction {
+                None,
+                Hide,
+                Update {
+                    mirror: isize,
+                    rect: [i32; 4],
+                    was_visible: bool,
+                    was_topmost: bool,
+                    rect_changed: bool,
+                    repaint: bool,
+                    new_opacity: Option<u8>,
+                },
+            }
+            // Compute state and RELEASE the RefCell borrow completely before any Win32 call
+            // that can synchronously dispatch WM_PAINT / WM_WINDOWPOSCHANGED!
+            let action = CTX.with(|cell| {
+                let Ok(mut borrow) = cell.try_borrow_mut() else {
+                    return TimerAction::None;
+                };
+                let Some(ctx) = borrow.as_mut() else {
+                    return TimerAction::None;
+                };
                 if ctx.shared.stopping.load(Ordering::Acquire) {
-                    return;
+                    return TimerAction::None;
                 }
                 let show_keys = ctx.shared.enabled.load(Ordering::Acquire);
                 let show_clicks = ctx.shared.click_markers.load(Ordering::Acquire);
                 let active = show_keys || show_clicks;
                 let mirror = ctx.shared.mirror.load(Ordering::Acquire);
+                let opacity = ctx.shared.opacity.load(Ordering::Acquire);
                 let (version, has_pulses, rect) = {
                     let mut data = ctx.shared.data.lock().unwrap();
                     let now = Instant::now();
@@ -660,25 +694,76 @@ unsafe extern "system" fn overlay_proc(
                     };
                     (data.version, has_pulses, rect)
                 };
-                let Some([x, y, w, h]) = rect else {
-                    if ctx.visible {
-                        unsafe {
-                            ShowWindow(hwnd, SW_HIDE);
-                        }
-                        ctx.visible = false;
-                    }
+                let Some(rect) = rect else {
+                    let need_hide = ctx.visible;
+                    ctx.visible = false;
                     ctx.had_pulses = false;
-                    return;
+                    return if need_hide {
+                        TimerAction::Hide
+                    } else {
+                        TimerAction::None
+                    };
                 };
-                let size_changed = ctx.last_rect[2] != w || ctx.last_rect[3] != h;
-                let rect_changed = ctx.last_rect != [x, y, w, h];
-                let mirror_hwnd = mirror as HWND;
-                unsafe {
+                let size_changed = ctx.last_rect[2] != rect[2] || ctx.last_rect[3] != rect[3];
+                let rect_changed = ctx.last_rect != rect;
+                let was_visible = ctx.visible;
+                let was_topmost = ctx.was_topmost;
+                let repaint = !was_visible
+                    || size_changed
+                    || ctx.last_version != version
+                    || has_pulses
+                    || ctx.had_pulses;
+                let new_opacity = (ctx.last_opacity != opacity).then_some(opacity);
+                ctx.visible = true;
+                ctx.last_rect = rect;
+                ctx.last_version = version;
+                ctx.last_opacity = opacity;
+                ctx.had_pulses = has_pulses;
+                TimerAction::Update {
+                    mirror,
+                    rect,
+                    was_visible,
+                    was_topmost,
+                    rect_changed,
+                    repaint,
+                    new_opacity,
+                }
+            });
+
+            match action {
+                TimerAction::None => {}
+                TimerAction::Hide => unsafe {
+                    ShowWindow(hwnd, SW_HIDE);
+                },
+                TimerAction::Update {
+                    mirror,
+                    rect: [x, y, w, h],
+                    was_visible,
+                    was_topmost,
+                    rect_changed,
+                    repaint,
+                    new_opacity,
+                } => unsafe {
+                    if let Some(alpha) = new_opacity {
+                        SetLayeredWindowAttributes(hwnd, COLORKEY, alpha, LWA_COLORKEY | LWA_ALPHA);
+                    }
+                    let mirror_hwnd = mirror as HWND;
                     let mirror_topmost =
                         (GetWindowLongW(mirror_hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOPMOST) != 0;
+                    if was_topmost && !mirror_topmost {
+                        SetWindowPos(
+                            hwnd,
+                            HWND_NOTOPMOST,
+                            x,
+                            y,
+                            w,
+                            h,
+                            SWP_NOACTIVATE | SWP_SHOWWINDOW,
+                        );
+                    }
                     let prev = GetWindow(mirror_hwnd, GW_HWNDPREV);
                     let already_above = !mirror_topmost && prev == hwnd;
-                    if !ctx.visible || rect_changed || !already_above {
+                    if !was_visible || rect_changed || !already_above || was_topmost != mirror_topmost {
                         let (insert_after, mut flags) = if mirror_topmost {
                             (HWND_TOPMOST, SWP_NOACTIVATE | SWP_SHOWWINDOW)
                         } else if already_above {
@@ -691,26 +776,29 @@ unsafe extern "system" fn overlay_proc(
                         } else {
                             (prev, SWP_NOACTIVATE | SWP_SHOWWINDOW)
                         };
-                        if !ctx.visible {
+                        if !was_visible {
                             flags |= SWP_SHOWWINDOW;
                         }
                         SetWindowPos(hwnd, insert_after, x, y, w, h, flags);
-                        ctx.visible = true;
-                        ctx.last_rect = [x, y, w, h];
                     }
-                    if size_changed || ctx.last_version != version || has_pulses || ctx.had_pulses {
-                        ctx.last_version = version;
-                        ctx.had_pulses = has_pulses;
+                    CTX.with(|cell| {
+                        if let Ok(mut b) = cell.try_borrow_mut() {
+                            if let Some(ctx) = b.as_mut() {
+                                ctx.was_topmost = mirror_topmost;
+                            }
+                        }
+                    });
+                    if repaint {
                         InvalidateRect(hwnd, null(), 0);
                         UpdateWindow(hwnd);
                     }
-                }
-            });
+                },
+            }
             0
         }
         WM_PAINT => {
             let snapshot = CTX.with(|cell| {
-                let borrow = cell.borrow();
+                let borrow = cell.try_borrow().ok()?;
                 let ctx = borrow.as_ref()?;
                 let show_keys = ctx.shared.enabled.load(Ordering::Acquire);
                 let show_clicks = ctx.shared.click_markers.load(Ordering::Acquire);
@@ -786,14 +874,17 @@ fn overlay_loop(shared: Arc<OverlayShared>) {
             shared.thread_id.store(0, Ordering::Release);
             return;
         }
-        SetLayeredWindowAttributes(hwnd, COLORKEY, 205, LWA_COLORKEY | LWA_ALPHA);
+        let init_opacity = shared.opacity.load(Ordering::Acquire);
+        SetLayeredWindowAttributes(hwnd, COLORKEY, init_opacity, LWA_COLORKEY | LWA_ALPHA);
 
         CTX.with(|cell| {
             *cell.borrow_mut() = Some(OverlayCtx {
                 shared: shared.clone(),
                 visible: false,
+                was_topmost: false,
                 last_rect: [0; 4],
                 last_version: 0,
+                last_opacity: init_opacity,
                 had_pulses: false,
             });
         });

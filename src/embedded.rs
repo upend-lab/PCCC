@@ -3,6 +3,14 @@ use std::path::Path;
 use anyhow::Result;
 
 pub const IS_STANDALONE: bool = cfg!(feature = "standalone");
+pub const APP_LOGO_PNG: &[u8] = include_bytes!("../assets/pccc-logo.png");
+pub const APP_LOGO_ICO: &[u8] = include_bytes!("../assets/pccc-logo.ico");
+
+pub fn app_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
+    let img = image::load_from_memory(APP_LOGO_PNG).ok()?.into_rgba8();
+    let (w, h) = img.dimensions();
+    Some((img.into_raw(), w, h))
+}
 
 #[cfg(feature = "standalone")]
 mod inner {
@@ -17,8 +25,6 @@ mod inner {
         include_bytes!(concat!(env!("OUT_DIR"), "/bundled_tools.zlib"));
     const BUNDLED_TOOLS_STAMP: &str =
         include_str!(concat!(env!("OUT_DIR"), "/bundled_tools.stamp"));
-    const ICON_PNG_BYTES: &[u8] =
-        include_bytes!("../tools/scrcpy-win64-v3.3.3/icon.png");
 
     pub fn ensure_standalone_tools(app: &Path, data: &Path) -> Result<()> {
         let external = app.join("tools/scrcpy-win64-v3.3.3/scrcpy.exe").is_file()
@@ -74,9 +80,7 @@ mod inner {
     }
 
     pub fn embedded_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
-        let img = image::load_from_memory(ICON_PNG_BYTES).ok()?.into_rgba8();
-        let (w, h) = img.dimensions();
-        Some((img.into_raw(), w, h))
+        super::app_icon_rgba()
     }
 }
 
@@ -91,7 +95,7 @@ mod inner {
     }
 
     pub fn embedded_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
-        None
+        super::app_icon_rgba()
     }
 }
 

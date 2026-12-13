@@ -26,7 +26,7 @@ pub fn save_profile(path:&Path,profile:&Profile,expected:Option<&Option<String>>
     if let Some(expected)=expected{ensure!(&revision(path)?==expected,"配置文件已被其他编辑修改，请重新打开后编辑，避免覆盖新内容");}
     write_unlocked(path,&profile.value,&|v|Profile::compile(v.clone()).map(|_|()),false)
 }
-pub fn validate_settings(value:&Value)->Result<()> {ensure!(value.is_object(),"设置必须是 JSON 对象");ensure!(value.get("serial").is_none_or(|v|v.is_null()||v.is_string()),"设备序列号必须是字符串");ensure!(value.get("profile").is_none_or(|v|v.is_null()||v.is_string()),"默认方案必须是字符串");ensure!(value.get("overlay").is_none_or(Value::is_boolean),"画面键位显示开关必须是布尔值");ensure!(value.get("click_markers").is_none_or(Value::is_boolean),"鼠标点击标识开关必须是布尔值");let video:VideoSettings=serde_json::from_value(value.get("video").cloned().unwrap_or(json!({})))?;video.validate()}
+pub fn validate_settings(value:&Value)->Result<()> {ensure!(value.is_object(),"设置必须是 JSON 对象");ensure!(value.get("serial").is_none_or(|v|v.is_null()||v.is_string()),"设备序列号必须是字符串");ensure!(value.get("profile").is_none_or(|v|v.is_null()||v.is_string()),"默认方案必须是字符串");ensure!(value.get("overlay").is_none_or(Value::is_boolean),"画面键位显示开关必须是布尔值");ensure!(value.get("click_markers").is_none_or(Value::is_boolean),"鼠标点击标识开关必须是布尔值");ensure!(value.get("close_to_tray").is_none_or(Value::is_boolean),"关闭最小化到托盘开关必须是布尔值");ensure!(value.get("overlay_opacity").is_none_or(|v|v.as_f64().is_some_and(|n|n.is_finite()&&(0.3..=1.0).contains(&n))),"悬浮层透明度必须位于 0.3..1.0");let video:VideoSettings=serde_json::from_value(value.get("video").cloned().unwrap_or(json!({})))?;video.validate()}
 pub struct SettingsStore {pub path:PathBuf,values:Mutex<Value>}
 impl SettingsStore {
     pub fn new(path:PathBuf)->Self{Self{path,values:Mutex::new(json!({}))}}
@@ -79,10 +79,21 @@ pub fn seed_data(app:&Path,data:&Path)->Result<()> {
             }
         }
     }
+    const LEGACY_MOBA_V114_HASHES: &[&str] = &[
+        "959010a7fdedfa60995df5f482886044cd45dd2dd9a478fb03e0b471361c8d3c",
+        "539ecb7d784dda5f870f407320a1b532802a4f7c30888dd7a16df554e5bf5646",
+    ];
     for (name, content) in [("default.json", DEFAULT_PROFILE_JSON), ("desktop.json", DESKTOP_PROFILE_JSON), ("moba_hok.json", MOBA_HOK_PROFILE_JSON)] {
         let target = dst.join(name);
         if !target.exists() {
-            fs::write(target, content)?;
+            fs::write(&target, content)?;
+        } else if name == "moba_hok.json" {
+            // Seamlessly upgrade untouched v1.1.4 MOBA template to left-click attack + 0ms joystick.
+            if let Ok(Some(hash)) = revision(&target) {
+                if LEGACY_MOBA_V114_HASHES.contains(&hash.as_str()) {
+                    let _ = fs::write(&target, content);
+                }
+            }
         }
     }
     Ok(())

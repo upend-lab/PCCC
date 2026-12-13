@@ -1,7 +1,7 @@
 use std::{env,fs,io::{BufRead,BufReader,Read},net::{TcpListener,TcpStream},path::{Path,PathBuf},process::{Child,Command,Output,Stdio},sync::{Arc,atomic::{AtomicBool,Ordering}},thread,time::{Duration,Instant}};
 use std::os::windows::process::CommandExt;
 use anyhow::{Result,Context,ensure,bail};
-use crate::{transport::{ControlTransport,HealthHandle,handshake,parse_device_size},video::VideoSettings};
+use crate::{transport::{ControlTransport,HealthHandle,handshake,parse_device_size,parse_max_refresh_hz},video::VideoSettings};
 pub const VERSION:&str="3.3.3";
 const REMOTE_SERVER:&str="/data/local/tmp/usbmapper-scrcpy-server.jar";
 pub type Logger=Arc<dyn Fn(String)+Send+Sync>;
@@ -18,7 +18,8 @@ impl Adb {
     pub fn checked(&self,args:&[&str],timeout:Duration)->Result<Output>{let output=self.run(args,timeout)?;ensure!(output.status.success(),"{}",detail(&output));Ok(output)}
     pub fn without_serial(&self)->Self{let mut result=self.clone();result.serial=None;result}
     pub fn cleanup(&self)->Self{let mut result=self.clone();result.cancel=Arc::new(AtomicBool::new(false));result}
-    pub fn device_size(&self,video:Option<[u32;2]>)->Result<[u32;2]>{let wm=self.checked(&["shell","wm","size"],Duration::from_secs(15))?;let display=self.run(&["shell","dumpsys","display"],Duration::from_secs(15))?;let mut display=String::from_utf8_lossy(&display.stdout).into_owned();if !regex::Regex::new(r"\breal\s+\d+\s*x\s*\d+")?.is_match(&display){if let Ok(input)=self.run(&["shell","dumpsys","input"],Duration::from_secs(15)){display.push_str(&String::from_utf8_lossy(&input.stdout));}}parse_device_size(&String::from_utf8_lossy(&wm.stdout),&display,video)}
+    pub fn device_display_info(&self,video:Option<[u32;2]>)->Result<([u32;2],Option<u32>)>{let wm=self.checked(&["shell","wm","size"],Duration::from_secs(15))?;let display=self.run(&["shell","dumpsys","display"],Duration::from_secs(15))?;let mut display=String::from_utf8_lossy(&display.stdout).into_owned();let max_hz=parse_max_refresh_hz(&display);if !regex::Regex::new(r"\breal\s+\d+\s*x\s*\d+")?.is_match(&display){if let Ok(input)=self.run(&["shell","dumpsys","input"],Duration::from_secs(15)){display.push_str(&String::from_utf8_lossy(&input.stdout));}}Ok((parse_device_size(&String::from_utf8_lossy(&wm.stdout),&display,video)?,max_hz))}
+    pub fn device_size(&self,video:Option<[u32;2]>)->Result<[u32;2]>{Ok(self.device_display_info(video)?.0)}
     pub fn screenshot(&self)->Result<Vec<u8>>{let output=self.checked(&["exec-out","screencap","-p"],Duration::from_secs(15))?;ensure!(output.stdout.starts_with(b"\x89PNG\r\n\x1a\n"),"截图未返回 PNG 数据");Ok(output.stdout)}
 }
 pub fn run_command(mut command:Command,timeout:Duration,cancel:&AtomicBool)->Result<Output>{
@@ -42,21 +43,21 @@ pub fn pick_device(adb:&Adb,preferred:Option<&str>,log:&Logger)->Result<String>{
 pub fn free_port()->Result<u16>{Ok(TcpListener::bind(("127.0.0.1",0))?.local_addr()?.port())}
 pub struct ControlSession {pub adb:Adb,server:Option<Child>,port:u16,forward:bool,pub health:Option<HealthHandle>}
 impl ControlSession {
-    pub fn connect(adb:Adb,server_path:&Path,log:&Logger)->Result<(Self,ControlTransport,[u32;2])>{
-        ensure!(server_path.is_file(),"scrcpy-server 不存在：{}",server_path.display());let size=adb.device_size(None)?;let port=free_port()?;let scid=rand::random::<u32>()&0x7fffffff;let abstract_socket=format!("localabstract:scrcpy_{scid:08x}");
+    pub fn connect(adb:Adb,server_path:&Path,log:&Logger)->Result<(Self,ControlTransport,[u32;2],Option<u32>)>{
+        ensure!(server_path.is_file(),"scrcpy-server 不存在：{}",server_path.display());let (size,max_hz)=adb.device_display_info(None)?;let port=free_port()?;let scid=rand::random::<u32>()&0x7fffffff;let abstract_socket=format!("localabstract:scrcpy_{scid:08x}");
         let mut session=Self{adb,server:None,port,forward:false,health:None};
         session.adb.checked(&["push",&server_path.to_string_lossy(),REMOTE_SERVER],Duration::from_secs(30))?;
         session.adb.checked(&["forward","--no-rebind",&format!("tcp:{port}"),&abstract_socket],Duration::from_secs(15))?;session.forward=true;
         ensure!(!session.adb.cancel.load(Ordering::Acquire),"操作已取消");
         let mut command=session.adb.command(&["shell",&format!("CLASSPATH={REMOTE_SERVER}"),"app_process","/","com.genymobile.scrcpy.Server",VERSION,&format!("scid={scid:08x}"),"video=false","audio=false","control=true","clipboard_autosync=false","tunnel_forward=true","send_dummy_byte=true","send_device_meta=false","cleanup=false","power_on=false","stay_awake=true","log_level=warn"]);command.stdout(Stdio::null()).stderr(Stdio::null());session.server=Some(command.spawn()?);
-        let deadline=Instant::now()+Duration::from_secs(8);let mut last_error=String::new();while Instant::now()<deadline{ensure!(!session.adb.cancel.load(Ordering::Acquire),"操作已取消");match TcpStream::connect_timeout(&std::net::SocketAddr::from(([127,0,0,1],port)),Duration::from_millis(500)).and_then(|mut stream|{handshake(&mut stream,Duration::from_millis(500)).map_err(std::io::Error::other)?;Ok(stream)}){Ok(stream)=>{let transport=ControlTransport::new(stream,size,Duration::from_millis(500))?;session.health=Some(transport.health_handle()?);log("scrcpy control 已连接（独立触控通道）".into());return Ok((session,transport,size))},Err(e)=>last_error=e.to_string()}thread::sleep(Duration::from_millis(100));}bail!("scrcpy control 连接超时：{last_error}")
+        let deadline=Instant::now()+Duration::from_secs(8);let mut last_error=String::new();while Instant::now()<deadline{ensure!(!session.adb.cancel.load(Ordering::Acquire),"操作已取消");match TcpStream::connect_timeout(&std::net::SocketAddr::from(([127,0,0,1],port)),Duration::from_millis(500)).and_then(|mut stream|{handshake(&mut stream,Duration::from_millis(500)).map_err(std::io::Error::other)?;Ok(stream)}){Ok(stream)=>{let transport=ControlTransport::new(stream,size,Duration::from_millis(500))?;session.health=Some(transport.health_handle()?);log("scrcpy control 已连接（独立触控通道）".into());return Ok((session,transport,size,max_hz))},Err(e)=>last_error=e.to_string()}thread::sleep(Duration::from_millis(100));}bail!("scrcpy control 连接超时：{last_error}")
     }
     pub fn alive(&mut self)->bool{self.health.as_ref().is_some_and(HealthHandle::alive)&&self.server.as_mut().is_some_and(|p|p.try_wait().ok().flatten().is_none())}
 }
 impl Drop for ControlSession {fn drop(&mut self){if let Some(mut server)=self.server.take(){let _=server.kill();let _=server.wait();}if self.forward{let _=self.adb.cleanup().run(&["forward","--remove",&format!("tcp:{}",self.port)],Duration::from_secs(2));self.forward=false;}}}
 pub struct MirrorProcess {pub child:Child,pub title:String,pub settings:VideoSettings,pub generation:u64}
 impl MirrorProcess {
-    pub fn start(adb:&Adb,scrcpy:&Path,settings:VideoSettings,generation:u64,lines:crossbeam_channel::Sender<(u64,String)>)->Result<Self>{settings.validate()?;ensure!(!adb.cancel.load(Ordering::Acquire),"操作已取消");let serial=adb.serial.as_deref().context("尚未选择设备")?;let title=format!("USB Mapper Preview [{serial}:{:08x}]",rand::random::<u32>());let mut command=hidden_command(scrcpy);command.args(["-s",serial,"--window-title",&title,"--no-control"]);if let Ok(port)=free_port(){command.arg(format!("--port={port}:{}",port.saturating_add(15)));}command.args(settings.cli_args()).current_dir(scrcpy.parent().unwrap_or(Path::new("."))).env("ADB",&adb.executable);let temp=adb.data_dir.join("adb-tmp");command.env("TMP",&temp).env("TEMP",&temp).env("TMPDIR",&temp).stdout(Stdio::piped()).stderr(Stdio::piped());let mut child=command.spawn()?;
+    pub fn start(adb:&Adb,scrcpy:&Path,settings:VideoSettings,generation:u64,lines:crossbeam_channel::Sender<(u64,String)>)->Result<Self>{settings.validate()?;ensure!(!adb.cancel.load(Ordering::Acquire),"操作已取消");let serial=adb.serial.as_deref().context("尚未选择设备")?;let title=format!("PCCC Preview [{serial}:{:08x}]",rand::random::<u32>());let mut command=hidden_command(scrcpy);command.args(["-s",serial,"--window-title",&title,"--no-control"]);if let Ok(port)=free_port(){command.arg(format!("--port={port}:{}",port.saturating_add(15)));}command.args(settings.cli_args()).current_dir(scrcpy.parent().unwrap_or(Path::new("."))).env("ADB",&adb.executable);let temp=adb.data_dir.join("adb-tmp");command.env("TMP",&temp).env("TEMP",&temp).env("TMPDIR",&temp).stdout(Stdio::piped()).stderr(Stdio::piped());let mut child=command.spawn()?;
         let spawn_reader=|pipe:Box<dyn Read+Send>,lines:crossbeam_channel::Sender<(u64,String)>|thread::spawn(move||{for line in BufReader::new(pipe).lines().map_while(std::result::Result::ok){if lines.send((generation,line)).is_err(){break}}});spawn_reader(Box::new(child.stdout.take().unwrap()),lines.clone());spawn_reader(Box::new(child.stderr.take().unwrap()),lines);Ok(Self{child,title,settings,generation})}
     pub fn alive(&mut self)->bool{self.child.try_wait().ok().flatten().is_none()}
 }

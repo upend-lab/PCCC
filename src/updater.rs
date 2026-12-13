@@ -1,11 +1,17 @@
 use std::{
     fs,
+    io::{BufRead, BufReader},
+    os::windows::process::CommandExt,
     path::{Path, PathBuf},
-    sync::{Arc, atomic::AtomicBool},
-    time::Duration,
+    process::{Command, Stdio},
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
 };
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
@@ -36,6 +42,11 @@ pub enum UpdateOutcome {
         has_update: bool,
     },
     CheckFailed(String),
+    Progress {
+        stage: String,
+        downloaded: u64,
+        total: Option<u64>,
+    },
     PreparedRestart {
         version: String,
         script_path: PathBuf,
@@ -77,6 +88,32 @@ pub fn is_newer_version(current: &str, remote: &str) -> bool {
     }
 }
 
+fn pick_preferred_asset_name<'a, T>(
+    items: &'a [T],
+    name_of: impl Fn(&'a T) -> Option<&'a str>,
+) -> Option<&'a T> {
+    if IS_STANDALONE {
+        items
+            .iter()
+            .find(|a| {
+                name_of(a).is_some_and(|n| {
+                    let lower = n.to_ascii_lowercase();
+                    lower.contains("standalone") && lower.ends_with(".exe")
+                })
+            })
+            .or_else(|| {
+                items.iter().find(|a| {
+                    name_of(a).is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip"))
+                })
+            })
+    } else {
+        items
+            .iter()
+            .find(|a| name_of(a).is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip")))
+            .or_else(|| items.first())
+    }
+}
+
 pub fn parse_release_json(json_text: &str) -> Result<ReleaseInfo> {
     let parsed: Value = serde_json::from_str(json_text).context("解析 GitHub Release JSON 失败")?;
     let release = if let Some(arr) = parsed.as_array() {
@@ -109,38 +146,11 @@ pub fn parse_release_json(json_text: &str) -> Result<ReleaseInfo> {
         .unwrap_or_default()
         .to_owned();
 
-    let asset = release["assets"].as_array().and_then(|assets| {
-        if IS_STANDALONE {
-            assets
-                .iter()
-                .find(|a| {
-                    a["name"].as_str().is_some_and(|n| {
-                        let lower = n.to_ascii_lowercase();
-                        lower.contains("standalone") && lower.ends_with(".exe")
-                    })
-                })
-                .or_else(|| {
-                    assets.iter().find(|a| {
-                        a["name"]
-                            .as_str()
-                            .is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip"))
-                    })
-                })
-        } else {
-            assets
-                .iter()
-                .find(|a| {
-                    a["name"]
-                        .as_str()
-                        .is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip"))
-                })
-                .or_else(|| assets.first())
-        }
-    });
+    let asset = release["assets"]
+        .as_array()
+        .and_then(|assets| pick_preferred_asset_name(assets, |a| a["name"].as_str()));
 
-    let asset_name = asset
-        .and_then(|a| a["name"].as_str())
-        .map(str::to_owned);
+    let asset_name = asset.and_then(|a| a["name"].as_str()).map(str::to_owned);
     let download_url = asset
         .and_then(|a| a["browser_download_url"].as_str())
         .map(str::to_owned);
@@ -164,31 +174,162 @@ pub fn parse_release_json(json_text: &str) -> Result<ReleaseInfo> {
     })
 }
 
+pub fn parse_web_release_manifest(
+    tag: &str,
+    manifest_json: Option<&str>,
+    body: String,
+    published_at: String,
+) -> Result<ReleaseInfo> {
+    let tag = tag.trim().to_owned();
+    ensure!(!tag.is_empty(), "未解析到有效 Release Tag");
+    let version = normalize_version(&tag);
+    let html_url = format!("https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag/{tag}");
+    let default_asset = if IS_STANDALONE {
+        format!("pccv{version}-standalone.exe")
+    } else {
+        format!("pccv{version}.zip")
+    };
+
+    let (asset_name, download_size, download_sha256) = if let Some(text) = manifest_json {
+        if let Ok(Value::Array(items)) = serde_json::from_str::<Value>(text) {
+            if let Some(chosen) = pick_preferred_asset_name(&items, |i| i["file"].as_str()) {
+                (
+                    chosen["file"]
+                        .as_str()
+                        .map(str::to_owned)
+                        .unwrap_or(default_asset),
+                    chosen["bytes"].as_u64(),
+                    chosen["sha256"].as_str().map(str::to_ascii_lowercase),
+                )
+            } else {
+                (default_asset, None, None)
+            }
+        } else {
+            (default_asset, None, None)
+        }
+    } else {
+        (default_asset, None, None)
+    };
+
+    let download_url =
+        format!("https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/{tag}/{asset_name}");
+    Ok(ReleaseInfo {
+        tag: tag.clone(),
+        version: version.clone(),
+        name: format!("PCCC {tag}"),
+        html_url,
+        asset_name: Some(asset_name),
+        download_url: Some(download_url),
+        download_size,
+        download_sha256,
+        body,
+        published_at,
+    })
+}
+
 fn run_ps(script: &str, timeout: Duration, cancel: &AtomicBool) -> Result<String> {
     let mut cmd = hidden_command("powershell");
-    cmd.args(["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script]);
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        script,
+    ]);
     let out = run_command(cmd, timeout, cancel)?;
     ensure!(out.status.success(), "{}", detail(&out));
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
+/// Check latest GitHub release via Web redirect + CDN sha256 manifest first (ZERO API rate limit!).
+/// Falls back to GitHub API only if web redirect is unavailable.
 pub fn fetch_latest_release(cancel: &AtomicBool) -> Result<ReleaseInfo> {
-    let script = format!(
+    let web_script = format!(
         r#"
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$headers = @{{ 'User-Agent' = 'pccv1-updater'; 'Accept' = 'application/vnd.github+json' }}
-try {{
-    $resp = Invoke-WebRequest -UseBasicParsing -Uri 'https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/latest' -Headers $headers -TimeoutSec 15
-}} catch {{
-    $resp = Invoke-WebRequest -UseBasicParsing -Uri 'https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases?per_page=5' -Headers $headers -TimeoutSec 15
+
+function Resolve-LatestTag {{
+    $req = [System.Net.HttpWebRequest]::Create('https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/latest')
+    $req.UserAgent = 'PCCC-Updater'
+    $req.Timeout = 15000
+    $req.ReadWriteTimeout = 15000
+    $req.AllowAutoRedirect = $false
+    try {{
+        $resp = $req.GetResponse()
+        $loc = $resp.Headers['Location']
+        $resp.Close()
+    }} catch [System.Net.WebException] {{
+        $resp = $_.Exception.Response
+        if ($null -eq $resp) {{ throw }}
+        $loc = $resp.Headers['Location']
+        $resp.Close()
+    }}
+    if ($loc -match '/releases/tag/([^/?#]+)') {{
+        return $Matches[1]
+    }}
+    throw "Unable to parse latest tag from redirect: $loc"
 }}
+
+$tag = Resolve-LatestTag
+$ver = $tag.TrimStart('v', 'V')
+$manifest = ''
+try {{
+    $mUrl = "https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/$tag/pccv$ver-sha256.json"
+    $mResp = Invoke-WebRequest -UseBasicParsing -Uri $mUrl -Headers @{{ 'User-Agent' = 'PCCC-Updater' }} -TimeoutSec 15
+    $manifest = [System.Text.Encoding]::UTF8.GetString($mResp.RawContentStream.ToArray())
+}} catch {{
+    $manifest = ''
+}}
+
+$body = ''
+$pub = ''
+try {{
+    $aUrl = "https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/tags/$tag"
+    $aResp = Invoke-WebRequest -UseBasicParsing -Uri $aUrl -Headers @{{ 'User-Agent' = 'PCCC-Updater'; 'Accept' = 'application/vnd.github+json' }} -TimeoutSec 5
+    $aObj = ([System.Text.Encoding]::UTF8.GetString($aResp.RawContentStream.ToArray())) | ConvertFrom-Json
+    if ($aObj.body) {{ $body = [string]$aObj.body }}
+    if ($aObj.published_at) {{ $pub = [string]$aObj.published_at }}
+}} catch {{
+    # Optional notes only; ignore rate limits gracefully.
+}}
+
+$out = @{{
+    tag = $tag
+    manifest = $manifest
+    body = $body
+    published_at = $pub
+}} | ConvertTo-Json -Depth 4 -Compress
+Write-Output $out
+"#
+    );
+
+    if let Ok(raw) = run_ps(&web_script, Duration::from_secs(25), cancel) {
+        if let Ok(obj) = serde_json::from_str::<Value>(raw.trim()) {
+            if let Some(tag) = obj["tag"].as_str().filter(|s| !s.trim().is_empty()) {
+                let manifest = obj["manifest"].as_str().filter(|s| !s.trim().is_empty());
+                let body = obj["body"].as_str().unwrap_or_default().to_owned();
+                let pub_at = obj["published_at"].as_str().unwrap_or_default().to_owned();
+                return parse_web_release_manifest(tag, manifest, body, pub_at);
+            }
+        }
+    }
+
+    // Fallback to GitHub REST API if web redirect failed
+    let api_script = format!(
+        r#"
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$headers = @{{ 'User-Agent' = 'PCCC-Updater'; 'Accept' = 'application/vnd.github+json' }}
+$resp = Invoke-WebRequest -UseBasicParsing -Uri 'https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/latest' -Headers $headers -TimeoutSec 15
 Write-Output ([System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray()))
 "#
     );
-    let text = run_ps(&script, Duration::from_secs(25), cancel)
-        .context("获取 GitHub 最新版本失败（请检查网络连接或系统代理）")?;
+    let text = run_ps(&api_script, Duration::from_secs(20), cancel)
+        .context("获取最新版本失败（请检查网络连接或系统代理）")?;
     parse_release_json(&text)
 }
 
@@ -199,12 +340,120 @@ pub fn open_url(url: &str) -> Result<()> {
     Ok(())
 }
 
+fn stream_download(
+    url: &str,
+    dest: &Path,
+    expected_total: Option<u64>,
+    cancel: &AtomicBool,
+    on_progress: &mut dyn FnMut(u64, Option<u64>),
+) -> Result<()> {
+    let escaped_url = url.replace('\'', "''");
+    let escaped_dl = dest.to_string_lossy().replace('\'', "''");
+    let dl_script = format!(
+        r#"
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$req = [System.Net.HttpWebRequest]::Create('{escaped_url}')
+$req.UserAgent = 'PCCC-Updater'
+$req.Timeout = 30000
+$req.ReadWriteTimeout = 60000
+$req.AllowAutoRedirect = $true
+$resp = $req.GetResponse()
+$total = $resp.ContentLength
+$inStream = $resp.GetResponseStream()
+$outStream = [System.IO.File]::Create('{escaped_dl}')
+$buf = New-Object byte[] 65536
+[int64]$done = 0
+$sw = [System.Diagnostics.Stopwatch]::StartNew()
+$lastMs = -1000
+try {{
+    while (($read = $inStream.Read($buf, 0, $buf.Length)) -gt 0) {{
+        $outStream.Write($buf, 0, $read)
+        $done += $read
+        if ($sw.ElapsedMilliseconds - $lastMs -ge 100) {{
+            $lastMs = $sw.ElapsedMilliseconds
+            [Console]::Out.WriteLine("PROGRESS:$done`:$total")
+            [Console]::Out.Flush()
+        }}
+    }}
+    [Console]::Out.WriteLine("PROGRESS:$done`:$total")
+    [Console]::Out.Flush()
+}} finally {{
+    $outStream.Close()
+    $inStream.Close()
+    $resp.Close()
+}}
+"#
+    );
+
+    let mut cmd = hidden_command("powershell");
+    cmd.args([
+        "-NoProfile",
+        "-NonInteractive",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        &dl_script,
+    ])
+    .stdout(Stdio::piped())
+    .stderr(Stdio::piped());
+
+    let mut child = cmd.spawn().context("启动下载进程失败")?;
+    let stdout = child.stdout.take().unwrap();
+    let stderr = child.stderr.take().unwrap();
+    let err_reader = std::thread::spawn(move || {
+        let mut s = String::new();
+        let _ = std::io::Read::read_to_string(&mut BufReader::new(stderr), &mut s);
+        s
+    });
+
+    let started = Instant::now();
+    let timeout = Duration::from_secs(240);
+    let reader = BufReader::new(stdout);
+    for line in reader.lines() {
+        if cancel.load(Ordering::Acquire) {
+            let _ = child.kill();
+            let _ = child.wait();
+            bail!("更新下载已取消");
+        }
+        if started.elapsed() > timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            bail!("更新下载超时");
+        }
+        let Ok(line) = line else { break };
+        if let Some(rest) = line.trim().strip_prefix("PROGRESS:") {
+            let mut parts = rest.split(':');
+            if let Some(done) = parts.next().and_then(|v| v.parse::<u64>().ok()) {
+                let total = parts
+                    .next()
+                    .and_then(|v| v.parse::<i64>().ok())
+                    .filter(|&v| v > 0)
+                    .map(|v| v as u64)
+                    .or(expected_total);
+                on_progress(done, total);
+            }
+        }
+    }
+
+    let status = child.wait()?;
+    let err_text = err_reader.join().unwrap_or_default();
+    ensure!(
+        status.success(),
+        "下载更新包失败：{}",
+        err_text.trim()
+    );
+    ensure!(dest.is_file(), "下载完成后未找到安装包");
+    Ok(())
+}
+
 pub fn download_and_prepare_update(
     release: &ReleaseInfo,
     app_dir: &Path,
     data_dir: &Path,
     packaged: bool,
     cancel: &AtomicBool,
+    mut emit_progress: impl FnMut(&str, u64, Option<u64>),
 ) -> Result<UpdateOutcome> {
     let url = release
         .download_url
@@ -219,19 +468,13 @@ pub fn download_and_prepare_update(
     fs::create_dir_all(&updates_dir)?;
     let dl_path = updates_dir.join(asset_name);
 
-    let escaped_url = url.replace('\'', "''");
-    let escaped_dl = dl_path.to_string_lossy().replace('\'', "''");
-    let dl_script = format!(
-        r#"
-$ErrorActionPreference = 'Stop'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$headers = @{{ 'User-Agent' = 'pccv1-updater' }}
-Invoke-WebRequest -UseBasicParsing -Uri '{escaped_url}' -Headers $headers -OutFile '{escaped_dl}' -TimeoutSec 180
-"#
-    );
-    run_ps(&dl_script, Duration::from_secs(210), cancel).context("下载更新包失败")?;
-    ensure!(dl_path.is_file(), "下载完成后未找到安装包");
+    emit_progress("正在连接并下载安装包…", 0, release.download_size);
+    stream_download(url, &dl_path, release.download_size, cancel, &mut |done, total| {
+        emit_progress("正在下载安装包…", done, total);
+    })?;
 
+    let final_size = fs::metadata(&dl_path).map(|m| m.len()).ok();
+    emit_progress("正在校验安装包 SHA-256…", final_size.unwrap_or(0), final_size);
     if let Some(expected_hash) = &release.download_sha256 {
         let bytes = fs::read(&dl_path)?;
         let actual_hash = format!("{:x}", Sha256::digest(&bytes));
@@ -244,6 +487,10 @@ Invoke-WebRequest -UseBasicParsing -Uri '{escaped_url}' -Headers $headers -OutFi
     let is_exe = asset_name.to_ascii_lowercase().ends_with(".exe");
     let pid = std::process::id();
     let script_path = updates_dir.join("apply_update.ps1");
+    let log_escaped = updates_dir
+        .join("apply_update.log")
+        .to_string_lossy()
+        .replace('\'', "''");
 
     if is_exe {
         if !packaged {
@@ -252,6 +499,7 @@ Invoke-WebRequest -UseBasicParsing -Uri '{escaped_url}' -Headers $headers -OutFi
                 archive_dir: updates_dir,
             });
         }
+        emit_progress("正在准备替换并重启 PCCC…", final_size.unwrap_or(0), final_size);
         let target_exe = std::env::current_exe().unwrap_or_else(|_| app_dir.join("pccv1.exe"));
         let src_escaped = dl_path.to_string_lossy().replace('\'', "''");
         let dst_escaped = target_exe.to_string_lossy().replace('\'', "''");
@@ -263,13 +511,39 @@ Invoke-WebRequest -UseBasicParsing -Uri '{escaped_url}' -Headers $headers -OutFi
         let apply_script = format!(
             r#"
 $ErrorActionPreference = 'Stop'
-$targetPid = {pid}
-for ($i = 0; $i -lt 60; $i++) {{
-    if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
-    Start-Sleep -Milliseconds 250
+$log = '{log_escaped}'
+function Log($msg) {{
+    Add-Content -LiteralPath $log -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $msg) -ErrorAction SilentlyContinue
 }}
-Copy-Item -LiteralPath '{src_escaped}' -Destination '{dst_escaped}' -Force
-Start-Process -FilePath '{dst_escaped}' -WorkingDirectory '{dir_escaped}'
+try {{
+    Log "Start standalone update to {dst_escaped}"
+    $targetPid = {pid}
+    for ($i = 0; $i -lt 80; $i++) {{
+        if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
+        Start-Sleep -Milliseconds 250
+    }}
+    Start-Sleep -Milliseconds 350
+    Unblock-File -LiteralPath '{src_escaped}' -ErrorAction SilentlyContinue
+    $copied = $false
+    for ($retry = 0; $retry -lt 25; $retry++) {{
+        try {{
+            Copy-Item -LiteralPath '{src_escaped}' -Destination '{dst_escaped}' -Force
+            $copied = $true
+            break
+        }} catch {{
+            Log ("Copy retry " + $retry + ": " + $_.Exception.Message)
+            Start-Sleep -Milliseconds 300
+        }}
+    }}
+    if (-not $copied) {{ throw "无法覆盖目标程序文件" }}
+    Unblock-File -LiteralPath '{dst_escaped}' -ErrorAction SilentlyContinue
+    Start-Sleep -Milliseconds 250
+    Log "Launching updated exe"
+    Start-Process -FilePath '{dst_escaped}' -WorkingDirectory '{dir_escaped}'
+    Log "Launched successfully"
+}} catch {{
+    Log ("ERROR: " + $_.Exception.ToString())
+}}
 "#
         );
         fs::write(&script_path, apply_script.as_bytes())?;
@@ -279,11 +553,13 @@ Start-Process -FilePath '{dst_escaped}' -WorkingDirectory '{dir_escaped}'
         });
     }
 
+    emit_progress("正在解压安装包…", final_size.unwrap_or(0), final_size);
     let staging_dir = updates_dir.join(format!("staging-{}", release.version));
     if staging_dir.exists() {
         let _ = fs::remove_dir_all(&staging_dir);
     }
     fs::create_dir_all(&staging_dir)?;
+    let escaped_dl = dl_path.to_string_lossy().replace('\'', "''");
     let escaped_stage = staging_dir.to_string_lossy().replace('\'', "''");
     let unzip_script = format!(
         r#"
@@ -305,6 +581,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
         });
     }
 
+    emit_progress("正在准备替换并重启 PCCC…", final_size.unwrap_or(0), final_size);
     let src_escaped = payload_root.to_string_lossy().replace('\'', "''");
     let dst_escaped = app_dir.to_string_lossy().replace('\'', "''");
     let stage_escaped = staging_dir.to_string_lossy().replace('\'', "''");
@@ -312,27 +589,53 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
     let apply_script = format!(
         r#"
 $ErrorActionPreference = 'Stop'
-$targetPid = {pid}
-for ($i = 0; $i -lt 60; $i++) {{
-    if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
+$log = '{log_escaped}'
+function Log($msg) {{
+    Add-Content -LiteralPath $log -Value ("[" + (Get-Date -Format 'HH:mm:ss') + "] " + $msg) -ErrorAction SilentlyContinue
+}}
+try {{
+    Log "Start directory update to {dst_escaped}"
+    $targetPid = {pid}
+    for ($i = 0; $i -lt 80; $i++) {{
+        if (-not (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) {{ break }}
+        Start-Sleep -Milliseconds 250
+    }}
+    Start-Sleep -Milliseconds 350
+    $src = '{src_escaped}'
+    $dst = '{dst_escaped}'
+    Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object {{
+        $rel = $_.FullName.Substring($src.Length).TrimStart('\', '/')
+        if ($rel -like 'user-data*' -and (Test-Path -LiteralPath (Join-Path $dst $rel))) {{
+            return
+        }}
+        $targetFile = Join-Path $dst $rel
+        $parent = Split-Path -Parent $targetFile
+        if (-not (Test-Path -LiteralPath $parent)) {{
+            New-Item -ItemType Directory -Path $parent -Force | Out-Null
+        }}
+        Unblock-File -LiteralPath $_.FullName -ErrorAction SilentlyContinue
+        $copied = $false
+        for ($retry = 0; $retry -lt 25; $retry++) {{
+            try {{
+                Copy-Item -LiteralPath $_.FullName -Destination $targetFile -Force
+                $copied = $true
+                break
+            }} catch {{
+                Log ("Retry " + $retry + " for " + $rel + ": " + $_.Exception.Message)
+                Start-Sleep -Milliseconds 300
+            }}
+        }}
+        if (-not $copied) {{ throw ("无法替换文件：" + $rel) }}
+    }}
+    Unblock-File -LiteralPath '{exe_escaped}' -ErrorAction SilentlyContinue
     Start-Sleep -Milliseconds 250
+    Log "Launching updated exe"
+    Start-Process -FilePath '{exe_escaped}' -WorkingDirectory $dst
+    Remove-Item -LiteralPath '{stage_escaped}' -Recurse -Force -ErrorAction SilentlyContinue
+    Log "Launched successfully"
+}} catch {{
+    Log ("ERROR: " + $_.Exception.ToString())
 }}
-$src = '{src_escaped}'
-$dst = '{dst_escaped}'
-Get-ChildItem -LiteralPath $src -Recurse -File | ForEach-Object {{
-    $rel = $_.FullName.Substring($src.Length).TrimStart('\', '/')
-    if ($rel -like 'user-data*' -and (Test-Path -LiteralPath (Join-Path $dst $rel))) {{
-        return
-    }}
-    $targetFile = Join-Path $dst $rel
-    $parent = Split-Path -Parent $targetFile
-    if (-not (Test-Path -LiteralPath $parent)) {{
-        New-Item -ItemType Directory -Path $parent -Force | Out-Null
-    }}
-    Copy-Item -LiteralPath $_.FullName -Destination $targetFile -Force
-}}
-Start-Process -FilePath '{exe_escaped}' -WorkingDirectory $dst
-Remove-Item -LiteralPath '{stage_escaped}' -Recurse -Force -ErrorAction SilentlyContinue
 "#
     );
     fs::write(&script_path, apply_script.as_bytes())?;
@@ -344,7 +647,11 @@ Remove-Item -LiteralPath '{stage_escaped}' -Recurse -Force -ErrorAction Silently
 }
 
 pub fn launch_update_script(script_path: &Path) -> Result<()> {
-    let mut cmd = hidden_command("powershell");
+    const CREATE_NO_WINDOW: u32 = 0x08000000;
+    const CREATE_NEW_PROCESS_GROUP: u32 = 0x00000200;
+    const DETACHED_PROCESS: u32 = 0x00000008;
+    let mut cmd = Command::new("powershell");
+    cmd.creation_flags(CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP | DETACHED_PROCESS);
     cmd.args([
         "-NoProfile",
         "-NonInteractive",
@@ -352,7 +659,10 @@ pub fn launch_update_script(script_path: &Path) -> Result<()> {
         "Bypass",
         "-File",
         &script_path.to_string_lossy(),
-    ]);
+    ])
+    .stdin(Stdio::null())
+    .stdout(Stdio::null())
+    .stderr(Stdio::null());
     cmd.spawn().context("启动更新替换脚本失败")?;
     Ok(())
 }
@@ -375,6 +685,7 @@ pub fn spawn_check_update(
     current_version: String,
     cancel: Arc<AtomicBool>,
     tx: crossbeam_channel::Sender<UpdateOutcome>,
+    wake: Arc<dyn Fn() + Send + Sync>,
 ) {
     std::thread::spawn(move || {
         let outcome = match fetch_latest_release(&cancel) {
@@ -385,6 +696,7 @@ pub fn spawn_check_update(
             Err(err) => UpdateOutcome::CheckFailed(format!("{err:#}")),
         };
         let _ = tx.send(outcome);
+        wake();
     });
 }
 
@@ -395,19 +707,31 @@ pub fn spawn_install_update(
     packaged: bool,
     cancel: Arc<AtomicBool>,
     tx: crossbeam_channel::Sender<UpdateOutcome>,
+    wake: Arc<dyn Fn() + Send + Sync>,
 ) {
     std::thread::spawn(move || {
+        let progress_tx = tx.clone();
+        let progress_wake = wake.clone();
         let outcome = match download_and_prepare_update(
             &release,
             &app_dir,
             &data_dir,
             packaged,
             &cancel,
+            move |stage, downloaded, total| {
+                let _ = progress_tx.send(UpdateOutcome::Progress {
+                    stage: stage.to_owned(),
+                    downloaded,
+                    total,
+                });
+                progress_wake();
+            },
         ) {
             Ok(ok) => ok,
             Err(err) => UpdateOutcome::InstallFailed(format!("{err:#}")),
         };
         let _ = tx.send(outcome);
+        wake();
     });
 }
 
@@ -429,7 +753,7 @@ mod tests {
     fn parse_release_json_extracts_zip_and_sha256() {
         let sample = r###"{
             "tag_name": "v1.1.2",
-            "name": "USB Mapper v1.1.2",
+            "name": "PCCC v1.1.2",
             "html_url": "https://github.com/upend-lab/PCCC/releases/tag/v1.1.2",
             "published_at": "2026-12-13T12:00:00Z",
             "body": "## 更新内容\n- 测试",
@@ -453,5 +777,23 @@ mod tests {
         assert_eq!(info.asset_name.as_deref(), Some("pccv1.1.2.zip"));
         assert_eq!(info.download_size, Some(12000000));
         assert_eq!(info.download_sha256.as_deref(), Some("aabbccdd"));
+    }
+
+    #[test]
+    fn parse_web_release_manifest_builds_direct_cdn_url_without_api() {
+        let manifest = r#"[
+            {"file":"pccv1.2.0.zip","bytes":14000000,"sha256":"deadbeef"},
+            {"file":"pccv1.2.0-standalone.exe","bytes":13000000,"sha256":"cafebabe"}
+        ]"#;
+        let info = parse_web_release_manifest("v1.2.0", Some(manifest), String::new(), String::new()).unwrap();
+        assert_eq!(info.tag, "v1.2.0");
+        assert_eq!(info.version, "1.2.0");
+        assert_eq!(info.asset_name.as_deref(), Some("pccv1.2.0.zip"));
+        assert_eq!(
+            info.download_url.as_deref(),
+            Some("https://github.com/upend-lab/PCCC/releases/download/v1.2.0/pccv1.2.0.zip")
+        );
+        assert_eq!(info.download_size, Some(14000000));
+        assert_eq!(info.download_sha256.as_deref(), Some("deadbeef"));
     }
 }

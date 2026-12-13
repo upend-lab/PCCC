@@ -351,10 +351,33 @@ fn left_click_attacks_and_shift_left_drags_ui_without_middle_home() {
 
 #[test]
 fn settings_validate_overlay_toggle() {
-    assert!(pccv1::storage::validate_settings(&json!({"overlay": true, "click_markers": true})).is_ok());
-    assert!(pccv1::storage::validate_settings(&json!({"overlay": false, "click_markers": false})).is_ok());
+    assert!(pccv1::storage::validate_settings(&json!({
+        "overlay": true,
+        "click_markers": true,
+        "overlay_opacity": 0.75,
+        "close_to_tray": true
+    })).is_ok());
+    assert!(pccv1::storage::validate_settings(&json!({
+        "overlay": false,
+        "click_markers": false,
+        "overlay_opacity": 0.3,
+        "close_to_tray": false
+    })).is_ok());
     assert!(pccv1::storage::validate_settings(&json!({"overlay": "yes"})).is_err());
     assert!(pccv1::storage::validate_settings(&json!({"click_markers": 1})).is_err());
+    assert!(pccv1::storage::validate_settings(&json!({"overlay_opacity": 0.1})).is_err());
+    assert!(pccv1::storage::validate_settings(&json!({"close_to_tray": "no"})).is_err());
+}
+
+#[test]
+fn parse_max_refresh_hz_detects_device_max() {
+    let dump = r#"
+        DisplayModeRecord{mMode={id=1, width=1080, height=2412, fps=60.000004}}
+        DisplayModeRecord{mMode={id=2, width=1080, height=2412, fps=90.0}}
+        DisplayModeRecord{mMode={id=3, width=1080, height=2412, fps=120.00001}}
+    "#;
+    assert_eq!(pccv1::transport::parse_max_refresh_hz(dump), Some(120));
+    assert_eq!(pccv1::transport::parse_max_refresh_hz("no refresh data"), None);
 }
 
 #[test]

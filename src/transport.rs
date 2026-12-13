@@ -65,3 +65,16 @@ pub fn parse_device_size(wm:&str,display:&str,video:Option<[u32;2]>)->Result<[u3
     if let Some(landscape)=landscape{if size[0]!=size[1]&&(size[0]>size[1])!=landscape{size.swap(0,1);}}else{let rotation=regex::Regex::new(r"(?:SurfaceOrientation|mCurrentOrientation|rotation)\s*[:= ]\s*([0-3])\b")?.captures_iter(display).last().and_then(|c|c[1].parse::<u8>().ok());if rotation.is_some_and(|r|r%2==1){size.swap(0,1);}}
     Ok(size)
 }
+pub fn parse_max_refresh_hz(display:&str)->Option<u32>{
+    let re=regex::Regex::new(r"(?i)\b(?:fps|vsyncRate|refreshRate)\s*[=:]\s*(\d+(?:\.\d+)?)").ok()?;
+    let mut best:Option<u32>=None;
+    for cap in re.captures_iter(display){
+        if let Ok(v)=cap[1].parse::<f64>(){
+            if (30.0..=240.0).contains(&v){
+                let hz=v.round() as u32;
+                best=Some(best.map_or(hz,|prev|prev.max(hz)));
+            }
+        }
+    }
+    best
+}

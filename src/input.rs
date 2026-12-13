@@ -75,7 +75,8 @@ impl InputState {
         let first=down&&!self.physical.contains(&vk);
         if down&&!ALT_KEYS.contains(&vk){self.alt_pending=false;}else if first&&ALT_KEYS.contains(&vk){self.alt_pending=!self.alt()&&!self.ctrl()&&![0x10,0xa0,0xa1,0x5b,0x5c].iter().any(|k|self.physical.contains(k))&&self.gate(context)?;}
         if down{self.physical.insert(vk);}else{self.physical.remove(&vk);}if [0x11,0x12,0xa2,0xa3,0xa4,0xa5,0x10,0xa0,0xa1].contains(&vk){if down{self.modifiers.insert(vk);}else{self.modifiers.remove(&vk);}}
-        if down&&(vk==0x7b||(vk==0x51&&self.ctrl()&&self.alt())){self.stop()?;(self.log)("⛔ 已释放键鼠，电脑输入恢复正常".into());return Ok(Routing{swallow:false,panic:true})}
+        if down&&vk==0x7b{self.stop()?;(self.log)("⏸ F12：已暂停键鼠捕获（再按 F12 恢复）".into());return Ok(Routing{swallow:true,panic:true})}
+        if down&&vk==0x51&&self.ctrl()&&self.alt(){self.stop()?;(self.log)("⛔ 已释放键鼠，电脑输入恢复正常".into());return Ok(Routing{swallow:false,panic:true})}
         let name=vk_name(vk);if self.trace{(self.log)(format!("按键 vk=0x{vk:02X} name={name} {} 绑定={}",if down{"↓"}else{"↑"},self.mapping.profile.resolve_key(&name).is_some()));}
         let captured=self.captured_keys.contains(&vk);let swallowed=self.swallowed_keys.contains(&vk);if !down{self.swallowed_keys.remove(&vk);if captured{self.mapping.key(&name,false,now)?;self.captured_keys.remove(&vk);self.sync_joystick_cue();}}
         let allowed=self.gate(context)?;

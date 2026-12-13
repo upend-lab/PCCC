@@ -10,6 +10,7 @@ impl WireState {
         let mut next=self.clone();let mut bytes=Vec::with_capacity(events.len()*32);
         for event in events {match *event {
             Event::Key{keycode,down}=>{bytes.extend_from_slice(&[0,if down{0}else{1}]);bytes.extend_from_slice(&keycode.to_be_bytes());bytes.extend_from_slice(&[0;8]);}
+            Event::DisplayPower{on}=>{bytes.extend_from_slice(&[10,if on{1}else{0}]);}
             Event::Touch{action,pointer_id,x,y}=>{
                 ensure!(pointer_id!=u64::MAX,"pointer_id 不得使用保留值");let size=next.device_size.ok_or_else(||anyhow::anyhow!("设备坐标尚未就绪"))?;let known=next.active.contains(&pointer_id);
                 if (action==Action::Down&&known)||(action==Action::Up&&!known){continue}

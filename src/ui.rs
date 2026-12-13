@@ -719,7 +719,7 @@ impl App {
             ui.add_space(10.);
             if self.profile.is_moba() {
                 ui.label(
-                    RichText::new("LOL / MOBA 模式：右键移动（按住跟手 / 单点行走），S 急停，Q/W/E 指向施法（右键或 Esc 取消），F 方向闪现，左键点 UI 与小地图，Alt 切换纯手指模式。")
+                    RichText::new("LOL / MOBA 模式：左键平A（按住连A），右键移动（按住跟手 / 单点行走），S 急停，Q/W/E 指向施法（右键或 Esc 取消），F 方向闪现；按住 Shift+左键临时直点界面/小地图，Alt 切换完整手指模式。")
                         .size(12.0)
                         .color(MUTED),
                 );
@@ -740,6 +740,48 @@ impl App {
                     );
                 }
             }
+        });
+
+        ui.add_space(6.);
+        card_frame().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("画面键位显示").size(14.0).strong());
+                    ui.label(
+                        RichText::new("在投屏画面上叠加半透明键位提示（鼠标穿透，不拦截点击），熟悉键位后可随时关闭。")
+                            .size(12.0)
+                            .color(MUTED),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let mut show = self.backend.overlay.is_enabled();
+                    if fluent_toggle(ui, &mut show).changed() {
+                        let result = self.backend.set_overlay(show);
+                        self.report(result);
+                    }
+                });
+            });
+            ui.add_space(8.);
+            ui.separator();
+            ui.add_space(8.);
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("鼠标点击标识（LOL 定位动画）").size(14.0).strong());
+                    ui.label(
+                        RichText::new("右键移动显示绿色收缩箭头、左键平A显示红色光圈，并在摇杆上实时标出虚拟手指落点以排查断触。")
+                            .size(12.0)
+                            .color(MUTED),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let mut show = self.backend.overlay.click_markers_enabled();
+                    if fluent_toggle(ui, &mut show).changed() {
+                        let result = self.backend.set_click_markers(show);
+                        self.report(result);
+                    }
+                });
+            });
         });
 
         ui.add_space(6.);
@@ -869,8 +911,47 @@ impl App {
                     .changed();
             });
 
-            if changed && !busy {
-                self.video_dirty = true;
+            ui.add_space(10.);
+            ui.separator();
+            ui.add_space(8.);
+            let mut screen_power_changed = false;
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("投屏时关闭手机屏幕（息屏省电）").size(13.5).strong());
+                    ui.label(
+                        RichText::new("镜像就绪后自动关闭手机物理屏幕以减少发热和烧屏，停止镜像或关闭软件时自动亮屏；支持投屏中实时切换。")
+                            .size(12.0)
+                            .color(MUTED),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if fluent_toggle(ui, &mut self.video.turn_screen_off).changed() {
+                        screen_power_changed = true;
+                    }
+                });
+            });
+
+            ui.add_space(8.);
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("转发手机音频到电脑播放").size(13.5).strong());
+                    ui.label(
+                        RichText::new("将手机游戏声音通过 USB 转发到电脑耳机/音箱并静音手机（需 Android 11+，切换后点重启镜像生效）。")
+                            .size(12.0)
+                            .color(MUTED),
+                    );
+                });
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if fluent_toggle(ui, &mut self.video.forward_audio).changed() {
+                        changed = true;
+                    }
+                });
+            });
+
+            if (changed || screen_power_changed) && !busy {
+                if changed {
+                    self.video_dirty = true;
+                }
                 self.backend.request(Command::Video(self.video.clone(), false));
             }
 
@@ -1022,7 +1103,7 @@ impl App {
             ),
             (
                 "06  王者荣耀 · LOL 模式",
-                "在方案下拉框选择「王者荣耀 · LOL 模式」或用模板新建：右键按住/单点移动，S 急停，Q/W/E 按住瞄准松手释放（右键或 Esc 取消施法），F 鼠标方向瞬发闪现，D 恢复，B 回城，SPACE 普攻，A 补刀，C 推塔，左键直接点击商店与拖动小地图。",
+                "在方案下拉框选择「王者荣耀 · LOL 模式」或用模板新建：左键平A（单点走A / 按住连A），右键按住/单点移动，S 急停，Q/W/E 按住瞄准松手释放（右键或 Esc 取消施法），F 鼠标方向瞬发闪现，D 恢复，B 回城，A 补刀，C 推塔；按住 Shift+左键可临时直接点商店与拖动小地图，Alt 切换完整手指模式。可在「画面键位显示」随时开关投屏上的键位提示。",
             ),
         ] {
             card_frame().show(ui, |ui| {

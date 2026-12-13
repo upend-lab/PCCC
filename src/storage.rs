@@ -26,7 +26,7 @@ pub fn save_profile(path:&Path,profile:&Profile,expected:Option<&Option<String>>
     if let Some(expected)=expected{ensure!(&revision(path)?==expected,"配置文件已被其他编辑修改，请重新打开后编辑，避免覆盖新内容");}
     write_unlocked(path,&profile.value,&|v|Profile::compile(v.clone()).map(|_|()),false)
 }
-pub fn validate_settings(value:&Value)->Result<()> {ensure!(value.is_object(),"设置必须是 JSON 对象");ensure!(value.get("serial").is_none_or(|v|v.is_null()||v.is_string()),"设备序列号必须是字符串");ensure!(value.get("profile").is_none_or(|v|v.is_null()||v.is_string()),"默认方案必须是字符串");let video:VideoSettings=serde_json::from_value(value.get("video").cloned().unwrap_or(json!({})))?;video.validate()}
+pub fn validate_settings(value:&Value)->Result<()> {ensure!(value.is_object(),"设置必须是 JSON 对象");ensure!(value.get("serial").is_none_or(|v|v.is_null()||v.is_string()),"设备序列号必须是字符串");ensure!(value.get("profile").is_none_or(|v|v.is_null()||v.is_string()),"默认方案必须是字符串");ensure!(value.get("overlay").is_none_or(Value::is_boolean),"画面键位显示开关必须是布尔值");ensure!(value.get("click_markers").is_none_or(Value::is_boolean),"鼠标点击标识开关必须是布尔值");let video:VideoSettings=serde_json::from_value(value.get("video").cloned().unwrap_or(json!({})))?;video.validate()}
 pub struct SettingsStore {pub path:PathBuf,values:Mutex<Value>}
 impl SettingsStore {
     pub fn new(path:PathBuf)->Self{Self{path,values:Mutex::new(json!({}))}}

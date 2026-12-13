@@ -3,12 +3,12 @@ use serde::{Deserialize,Serialize};
 
 #[derive(Clone,Debug,Deserialize,Serialize,PartialEq)]
 #[serde(default)]
-pub struct VideoSettings {pub max_size:u32,pub max_fps:u32,pub bitrate_mbps:u32,pub low_latency:bool}
-impl Default for VideoSettings {fn default()->Self{Self{max_size:0,max_fps:60,bitrate_mbps:32,low_latency:true}}}
+pub struct VideoSettings {pub max_size:u32,pub max_fps:u32,pub bitrate_mbps:u32,pub low_latency:bool,pub forward_audio:bool,pub turn_screen_off:bool}
+impl Default for VideoSettings {fn default()->Self{Self{max_size:0,max_fps:60,bitrate_mbps:32,low_latency:true,forward_audio:true,turn_screen_off:true}}}
 impl VideoSettings {
     pub fn validate(&self)->Result<()> {ensure!(self.max_size==0 || (320..=8192).contains(&self.max_size),"max_size 必须为 0 或 320..8192");ensure!(self.max_fps<=240,"max_fps 必须为 0..240");ensure!((1..=200).contains(&self.bitrate_mbps),"bitrate_mbps 必须为 1..200");Ok(())}
-    pub fn cli_args(&self)->Vec<String>{let mut args=vec!["--video-codec=h264".into(),format!("--video-bit-rate={}M",self.bitrate_mbps),"--video-buffer=0".into(),"--print-fps".into(),"--verbosity=debug".into()];if self.max_size>0{args.push(format!("--max-size={}",self.max_size));}if self.max_fps>0{args.push(format!("--max-fps={}",self.max_fps));}if self.low_latency{args.push("--video-codec-options=max-bframes=0,latency=0,priority=0".into());}args}
-    pub fn summary(&self)->String {format!("{} / {} / {}Mbps",if self.max_size==0 {"原生".into()}else{format!("长边{}px",self.max_size)},if self.max_fps==0 {"不限帧".into()}else{format!("{}FPS上限",self.max_fps)},self.bitrate_mbps)}
+    pub fn cli_args(&self)->Vec<String>{let mut args=vec!["--video-codec=h264".into(),format!("--video-bit-rate={}M",self.bitrate_mbps),"--video-buffer=0".into(),"--print-fps".into(),"--verbosity=debug".into()];if self.max_size>0{args.push(format!("--max-size={}",self.max_size));}if self.max_fps>0{args.push(format!("--max-fps={}",self.max_fps));}if self.low_latency{args.push("--video-codec-options=max-bframes=0,latency=0,priority=0".into());}if self.forward_audio{args.push("--audio-source=output".into());args.push("--audio-buffer=30".into());}else{args.push("--no-audio".into());}args}
+    pub fn summary(&self)->String {let mut s=format!("{} / {} / {}Mbps",if self.max_size==0 {"原生".into()}else{format!("长边{}px",self.max_size)},if self.max_fps==0 {"不限帧".into()}else{format!("{}FPS上限",self.max_fps)},self.bitrate_mbps);if self.forward_audio{s.push_str(" / 电脑音频");}if self.turn_screen_off{s.push_str(" / 息屏");}s}
     pub fn presets()->[(&'static str,[u32;3]);6]{[("原生清晰 · 60帧",[0,60,32]),("极速响应 · 降分辨率",[1280,60,12]),("流畅优先",[1280,60,8]),("清晰均衡",[1920,60,16]),("高刷优先",[1920,120,20]),("原生画质",[0,120,32])]}
 }
 #[derive(Default,Clone,Debug)]

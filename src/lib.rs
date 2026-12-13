@@ -14,6 +14,7 @@ pub mod storage;
 pub mod transport;
 pub mod video;
 pub mod win_input;
+pub mod overlay;
 pub mod usb;
 pub mod updater;
 pub mod backend;

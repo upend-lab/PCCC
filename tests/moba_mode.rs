@@ -4,7 +4,7 @@ use anyhow::Result;
 use pccv1::{
     coordinate::CoordinateMapper,
     event::{Action, Event},
-    input::{CursorCaptureMode, InputContext, InputState},
+    input::{ClickCueKind, CursorCaptureMode, InputContext, InputState, OverlayCue},
     profile::{MOBA_HOK_PROFILE_JSON, Profile},
     scheduler::Scheduler,
     transport::Transport,
@@ -307,16 +307,34 @@ fn quick_cast_flash_fires_in_cursor_direction_automatically() {
 }
 
 #[test]
-fn left_click_passes_direct_touch_and_middle_does_not_send_home() {
+fn left_click_attacks_and_shift_left_drags_ui_without_middle_home() {
     let val: Value = serde_json::from_str(MOBA_HOK_PROFILE_JSON).unwrap();
     let mut h = MobaHarness::new(val);
+    let atk = h.input.mapping.profile.bindings["MOUSE_LEFT"].clone();
+    assert_eq!(atk.kind, "hold");
 
-    // Left click & drag on minimap (top-left)
+    // Normal left click anywhere triggers basic attack hold at basic-attack button
+    let center = h.client_pos(0.50, 0.50);
+    assert!(h.input.mouse_button("MOUSE_LEFT", true, center, h.context, 1.0).unwrap());
+    assert!(h.input.mouse_button("MOUSE_LEFT", false, center, h.context, 1.06).unwrap());
+    let atk_touches = h.flush_touches();
+    assert_eq!(atk_touches.len(), 2);
+    assert_eq!(atk_touches[0].0, Action::Down);
+    assert!(atk_touches[0].1 >= 2 && atk_touches[0].1 != 99);
+    assert!((atk_touches[0].2[0] - atk.x).abs() < 1e-4);
+    assert!((atk_touches[0].2[1] - atk.y).abs() < 1e-4);
+    assert_eq!(atk_touches[1].0, Action::Up);
+    assert_eq!(atk_touches[1].1, atk_touches[0].1);
+
+    // Holding Shift (LSHIFT 0xA0) + Left click & drag passes through directly on id=99 (minimap / shop)
     let p1 = h.client_pos(0.10, 0.15);
     let p2 = h.client_pos(0.14, 0.20);
-    assert!(h.input.mouse_button("MOUSE_LEFT", true, p1, h.context, 1.0).unwrap());
-    h.input.mouse_move(p2, h.context, 1.02).unwrap();
-    assert!(h.input.mouse_button("MOUSE_LEFT", false, p2, h.context, 1.04).unwrap());
+    h.input.keyboard(0xa0, true, h.context, 1.20).unwrap();
+    assert!(h.input.mouse_button("MOUSE_LEFT", true, p1, h.context, 1.21).unwrap());
+    h.input.mouse_move(p2, h.context, 1.23).unwrap();
+    // Even if Shift is released before Mouse Left up, pointer 99 still lifts cleanly
+    h.input.keyboard(0xa0, false, h.context, 1.24).unwrap();
+    assert!(h.input.mouse_button("MOUSE_LEFT", false, p2, h.context, 1.25).unwrap());
     let touches = h.flush_touches();
     assert_eq!(touches.len(), 3);
     assert_eq!(touches[0].0, Action::Down);
@@ -327,8 +345,105 @@ fn left_click_passes_direct_touch_and_middle_does_not_send_home() {
     assert_eq!(touches[2].1, 99);
 
     // Middle click when unbound does NOT send Android HOME key
-    assert!(!h.input.mouse_button("MOUSE_MIDDLE", true, p1, h.context, 1.10).unwrap());
+    assert!(!h.input.mouse_button("MOUSE_MIDDLE", true, p1, h.context, 1.30).unwrap());
     assert!(h.flush_all().is_empty());
+}
+
+#[test]
+fn settings_validate_overlay_toggle() {
+    assert!(pccv1::storage::validate_settings(&json!({"overlay": true, "click_markers": true})).is_ok());
+    assert!(pccv1::storage::validate_settings(&json!({"overlay": false, "click_markers": false})).is_ok());
+    assert!(pccv1::storage::validate_settings(&json!({"overlay": "yes"})).is_err());
+    assert!(pccv1::storage::validate_settings(&json!({"click_markers": 1})).is_err());
+}
+
+#[test]
+fn video_audio_and_display_power_wire_encoding() {
+    use pccv1::{transport::WireState, video::VideoSettings};
+
+    // Old settings without forward_audio / turn_screen_off still deserialize cleanly with defaults enabled
+    let legacy: VideoSettings = serde_json::from_value(json!({
+        "max_size": 1920,
+        "max_fps": 60,
+        "bitrate_mbps": 16,
+        "low_latency": true
+    }))
+    .unwrap();
+    assert!(legacy.forward_audio);
+    assert!(legacy.turn_screen_off);
+    let args_on = legacy.cli_args();
+    assert!(args_on.iter().any(|a| a == "--audio-source=output"));
+    assert!(args_on.iter().any(|a| a == "--audio-buffer=30"));
+    assert!(!args_on.iter().any(|a| a == "--no-audio"));
+
+    let mut muted = legacy.clone();
+    muted.forward_audio = false;
+    let args_off = muted.cli_args();
+    assert!(args_off.iter().any(|a| a == "--no-audio"));
+    assert!(!args_off.iter().any(|a| a == "--audio-source=output"));
+
+    // Verify scrcpy v3 SET_DISPLAY_POWER wire bytes: [10, 0] for off, [10, 1] for on
+    let state = WireState::default();
+    let (bytes, _) = state
+        .encode(&[Event::DisplayPower { on: false }, Event::DisplayPower { on: true }])
+        .unwrap();
+    assert_eq!(bytes, vec![10, 0, 10, 1]);
+}
+
+#[test]
+fn moba_direction_switch_is_instant_even_with_nonzero_joystick_ms_and_emits_cues() {
+    let mut val: Value = serde_json::from_str(MOBA_HOK_PROFILE_JSON).unwrap();
+    // Simulate a profile that still has FPS-like joystick_ms = 45ms.
+    val["touch_motion"]["joystick_ms"] = json!(45.0);
+    let profile = Profile::compile(val).unwrap();
+    let moba = profile.moba.clone().unwrap();
+    let events = Arc::new(Mutex::new(Vec::new()));
+    let cues = Arc::new(Mutex::new(Vec::<OverlayCue>::new()));
+    let scheduler = Scheduler::new(256, 0, Arc::new(|_| {})).unwrap();
+    scheduler
+        .bind(Some(Box::new(RecordingTransport(events.clone()))))
+        .unwrap();
+    let mut input = InputState::new(profile, scheduler, Arc::new(|_| {}));
+    let cue_sink = cues.clone();
+    input.on_overlay = Some(Arc::new(move |cue| cue_sink.lock().unwrap().push(cue)));
+    input.connected = true;
+    input.geometry = Some(CoordinateMapper::new([2400, 1080], [2400, 1080]).unwrap());
+    input.start().unwrap();
+    let ctx = InputContext {
+        foreground: true,
+        client: Some([0, 0, 1200, 540]),
+    };
+    input.gate(ctx).unwrap();
+
+    // Right-click RIGHT -> snaps immediately to right edge on the same call (no tick needed!)
+    let right_pt = [(0.80 * 1200.0) as i32, (0.52 * 540.0) as i32];
+    assert!(input.mouse_button("MOUSE_RIGHT", true, right_pt, ctx, 1.0).unwrap());
+    assert!(input.mouse_button("MOUSE_RIGHT", false, right_pt, ctx, 1.04).unwrap());
+    assert!(input.scheduler.flush(std::time::Duration::from_secs(1)));
+    let e1: Vec<_> = std::mem::take(&mut *events.lock().unwrap());
+    assert!(matches!(e1.last(), Some(Event::Touch { action: Action::Move, pointer_id: 0, x, .. }) if (*x - (moba.joystick_center[0] + moba.joystick_radius[0])).abs() < 1e-3));
+
+    // Immediately right-click LEFT -> snaps to LEFT edge on the exact same click (0ms lag!)
+    let left_pt = [(0.20 * 1200.0) as i32, (0.52 * 540.0) as i32];
+    assert!(input.mouse_button("MOUSE_RIGHT", true, left_pt, ctx, 1.10).unwrap());
+    assert!(input.scheduler.flush(std::time::Duration::from_secs(1)));
+    let e2: Vec<_> = std::mem::take(&mut *events.lock().unwrap());
+    assert_eq!(e2.len(), 1);
+    assert!(matches!(e2[0], Event::Touch { action: Action::Move, pointer_id: 0, x, .. } if (x - (moba.joystick_center[0] - moba.joystick_radius[0])).abs() < 1e-3));
+
+    // Left-click attack emits Attack cue; S stop emits Joystick(None)
+    let mid = [600, 270];
+    assert!(input.mouse_button("MOUSE_LEFT", true, mid, ctx, 1.12).unwrap());
+    assert!(input.mouse_button("MOUSE_LEFT", false, mid, ctx, 1.15).unwrap());
+    assert!(input.keyboard(0x53, true, ctx, 1.20).unwrap().swallow);
+
+    let recorded = cues.lock().unwrap();
+    assert!(recorded.iter().any(|c| matches!(c, OverlayCue::Click { kind: ClickCueKind::Move, .. })));
+    assert!(recorded.iter().any(|c| matches!(c, OverlayCue::Click { kind: ClickCueKind::Attack, .. })));
+    assert!(recorded.iter().any(|c| matches!(c, OverlayCue::Joystick(Some(_)))));
+    assert!(matches!(recorded.last(), Some(OverlayCue::Joystick(None))));
+
+    input.scheduler.close(std::time::Duration::from_secs(1));
 }
 
 #[test]

@@ -4,7 +4,7 @@
   "name": "王者荣耀 · LOL 模式",
   "screen": {
     "orientation": "landscape",
-    "notes": "仿 LOL 操作：右键点击/按住移动，S 停止移动，Q/W/E 指向智能施法（按住瞄准松手释放，右键或 Esc 取消），F 方向瞬发闪现，D 恢复，B 回城，SPACE 普攻，A 补刀，C 推塔，1/2/3 升级技能，4/5 快捷买装，P 商店，TAB 战绩，左键自由点击界面与小地图。可在按键编辑器按自己设备微调位置。"
+    "notes": "仿 LOL 操作：左键平A（单点走A、按住连A），右键点击/按住移动，S 停止移动，Q/W/E 指向智能施法（按住瞄准松手释放，右键或 Esc 取消），F 方向瞬发闪现，D 恢复，B 回城，A 补刀，C 推塔，1/2/3 升级技能，4/5 快捷买装，P 商店，TAB 战绩；按住 Shift+左键可临时直接点界面/拖小地图，Alt 切换完整手指模式。"
   },
   "mouse": {
     "origin": [0.5, 0.5],
@@ -78,8 +78,8 @@
       "x": 0.55,
       "y": 0.865
     },
-    "SPACE": {
-      "kind": "tap",
+    "MOUSE_LEFT": {
+      "kind": "hold",
       "x": 0.882,
       "y": 0.83
     },
@@ -138,8 +138,8 @@
     "finger_toggle": "F5"
   },
   "touch_motion": {
-    "tap_ms": 32.0,
-    "joystick_ms": 35.0,
+    "tap_ms": 28.0,
+    "joystick_ms": 0.0,
     "look_lift_ms": 12.0,
     "look_idle_ms": 140.0
   }

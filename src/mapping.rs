@@ -137,12 +137,13 @@ impl MappingEngine {
         self.up(0,center)?;self.joystick_motion=None;Ok(())
     }
     fn moba_update_move(&mut self,now:f64,only_changed:bool)->Result<()>{
+        let _=now;
         let Some(moba)=self.profile.moba.as_ref().filter(|m|m.enabled)else{return Ok(())};
         let Some(target)=self.moba_move_target else{return Ok(())};
         let center=moba.joystick_center;
         if !self.touches.contains_key(&0){self.touch(Action::Down,0,center[0],center[1])?;}
-        let point=self.joystick_motion.get_or_insert_with(||Transition::new(center,now)).move_to(target,now,self.profile.motion.joystick_ms/1000.);
-        if !only_changed||self.touches.get(&0)!=Some(&point){self.touch(Action::Move,0,point[0],point[1])?;}
+        self.joystick_motion=None;
+        if !only_changed||self.touches.get(&0)!=Some(&target){self.touch(Action::Move,0,target[0],target[1])?;}
         Ok(())
     }
     pub fn moba_move_down(&mut self,cursor:[f64;2],now:f64)->Result<()>{

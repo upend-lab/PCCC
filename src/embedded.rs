@@ -3,8 +3,8 @@ use std::path::Path;
 use anyhow::Result;
 
 pub const IS_STANDALONE: bool = cfg!(feature = "standalone");
-pub const APP_LOGO_PNG: &[u8] = include_bytes!("../assets/pccc-logo.png");
-pub const APP_LOGO_ICO: &[u8] = include_bytes!("../assets/pccc-logo.ico");
+pub const APP_LOGO_PNG: &[u8] = include_bytes!("../assets/pcc-logo.png");
+pub const APP_LOGO_ICO: &[u8] = include_bytes!("../assets/pcc-logo.ico");
 
 pub fn app_icon_rgba() -> Option<(Vec<u8>, u32, u32)> {
     let img = image::load_from_memory(APP_LOGO_PNG).ok()?.into_rgba8();

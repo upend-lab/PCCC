@@ -123,7 +123,7 @@ impl App {
 
         let logo_texture = app_icon_rgba().map(|(rgba, w, h)| {
             ctx.load_texture(
-                "pccc-brand-logo",
+                "pcc-brand-logo",
                 egui::ColorImage::from_rgba_unmultiplied([w as usize, h as usize], &rgba),
                 egui::TextureOptions::LINEAR,
             )
@@ -1191,7 +1191,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(
-                        RichText::new(format!("PCCC  v{}", APP_VERSION))
+                        RichText::new(format!("PCC  v{}", APP_VERSION))
                             .size(15.5)
                             .strong(),
                     );
@@ -1575,7 +1575,7 @@ impl eframe::App for App {
             self.hidden_in_tray = true;
             trim_working_set();
             (self.backend.log)(
-                "PCCC 已最小化到任务栏托盘后台运行（点击托盘图标恢复，F12 可随时开关捕获）".into(),
+                "PCC 已最小化到任务栏托盘后台运行（点击托盘图标恢复，F12 可随时开关捕获）".into(),
             );
             return;
         }
@@ -1617,8 +1617,8 @@ impl eframe::App for App {
             ("● 未连接", BADGE_IDLE_BG, MUTED)
         };
 
-        // Clean single left sidebar with PCCC brand logo
-        egui::Panel::left("pccc_sidebar")
+        // Clean single left sidebar with PCC brand logo
+        egui::Panel::left("pcc_sidebar")
             .exact_size(196.)
             .resizable(false)
             .frame(
@@ -1633,10 +1633,10 @@ impl eframe::App for App {
                         ui.add(egui::Image::new(tex).fit_to_exact_size(Vec2::splat(30.)));
                     }
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("PCCC").size(16.5).strong().color(TEXT));
+                        ui.label(RichText::new("PCC").size(16.5).strong().color(TEXT));
                         ui.label(
-                            RichText::new(format!("v{APP_VERSION}"))
-                                .size(11.0)
+                            RichText::new(format!("PC Controller · v{APP_VERSION}"))
+                                .size(10.5)
                                 .color(SIDEBAR_MUTED),
                         );
                     });
@@ -1717,7 +1717,7 @@ impl eframe::App for App {
             });
 
         // Compact bottom status bar
-        egui::Panel::bottom("pccc_status")
+        egui::Panel::bottom("pcc_status")
             .frame(
                 egui::Frame::NONE
                     .fill(SIDEBAR)
@@ -1750,7 +1750,7 @@ impl eframe::App for App {
             )
             .show(ui, |ui| {
                 egui::ScrollArea::vertical()
-                    .id_salt(("pccc-page", self.page as u8))
+                    .id_salt(("pcc-page", self.page as u8))
                     .show(ui, |ui| {
                         if !self.error.is_empty() {
                             egui::Frame::NONE

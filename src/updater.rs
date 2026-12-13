@@ -19,7 +19,7 @@ use crate::device::{detail, hidden_command, run_command};
 use crate::embedded::IS_STANDALONE;
 
 pub const REPO_OWNER: &str = "upend-lab";
-pub const REPO_NAME: &str = "PCCC";
+pub const REPO_NAME: &str = "PCC";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseInfo {
@@ -138,7 +138,7 @@ pub fn parse_release_json(json_text: &str) -> Result<ReleaseInfo> {
         .to_owned();
     let html_url = release["html_url"]
         .as_str()
-        .unwrap_or("https://github.com/upend-lab/PCCC/releases")
+        .unwrap_or("https://github.com/upend-lab/PCC/releases")
         .to_owned();
     let body = release["body"].as_str().unwrap_or_default().to_owned();
     let published_at = release["published_at"]
@@ -216,7 +216,7 @@ pub fn parse_web_release_manifest(
     Ok(ReleaseInfo {
         tag: tag.clone(),
         version: version.clone(),
-        name: format!("PCCC {tag}"),
+        name: format!("PCC {tag}"),
         html_url,
         asset_name: Some(asset_name),
         download_url: Some(download_url),
@@ -252,25 +252,34 @@ $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 
 function Resolve-LatestTag {{
-    $req = [System.Net.HttpWebRequest]::Create('https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/latest')
-    $req.UserAgent = 'PCCC-Updater'
-    $req.Timeout = 15000
-    $req.ReadWriteTimeout = 15000
-    $req.AllowAutoRedirect = $false
-    try {{
-        $resp = $req.GetResponse()
-        $loc = $resp.Headers['Location']
-        $resp.Close()
-    }} catch [System.Net.WebException] {{
-        $resp = $_.Exception.Response
-        if ($null -eq $resp) {{ throw }}
-        $loc = $resp.Headers['Location']
-        $resp.Close()
+    $curUrl = 'https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/latest'
+    for ($hop = 0; $hop -lt 5; $hop++) {{
+        $req = [System.Net.HttpWebRequest]::Create($curUrl)
+        $req.UserAgent = 'PCC-Updater'
+        $req.Timeout = 15000
+        $req.ReadWriteTimeout = 15000
+        $req.AllowAutoRedirect = $false
+        $loc = $null
+        try {{
+            $resp = $req.GetResponse()
+            $loc = $resp.Headers['Location']
+            $finalUri = $resp.ResponseUri.AbsoluteUri
+            $resp.Close()
+            if ([string]::IsNullOrEmpty($loc)) {{ $loc = $finalUri }}
+        }} catch [System.Net.WebException] {{
+            $resp = $_.Exception.Response
+            if ($null -eq $resp) {{ throw }}
+            $loc = $resp.Headers['Location']
+            $resp.Close()
+        }}
+        if ($loc -match '/releases/tag/([^/?#]+)') {{
+            return $Matches[1]
+        }}
+        if ([string]::IsNullOrEmpty($loc)) {{ break }}
+        if ($loc.StartsWith('/')) {{ $loc = 'https://github.com' + $loc }}
+        $curUrl = $loc
     }}
-    if ($loc -match '/releases/tag/([^/?#]+)') {{
-        return $Matches[1]
-    }}
-    throw "Unable to parse latest tag from redirect: $loc"
+    throw "Unable to parse latest tag from redirect: $curUrl"
 }}
 
 $tag = Resolve-LatestTag
@@ -278,7 +287,7 @@ $ver = $tag.TrimStart('v', 'V')
 $manifest = ''
 try {{
     $mUrl = "https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/$tag/pccv$ver-sha256.json"
-    $mResp = Invoke-WebRequest -UseBasicParsing -Uri $mUrl -Headers @{{ 'User-Agent' = 'PCCC-Updater' }} -TimeoutSec 15
+    $mResp = Invoke-WebRequest -UseBasicParsing -Uri $mUrl -Headers @{{ 'User-Agent' = 'PCC-Updater' }} -TimeoutSec 15
     $manifest = [System.Text.Encoding]::UTF8.GetString($mResp.RawContentStream.ToArray())
 }} catch {{
     $manifest = ''
@@ -288,7 +297,7 @@ $body = ''
 $pub = ''
 try {{
     $aUrl = "https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/tags/$tag"
-    $aResp = Invoke-WebRequest -UseBasicParsing -Uri $aUrl -Headers @{{ 'User-Agent' = 'PCCC-Updater'; 'Accept' = 'application/vnd.github+json' }} -TimeoutSec 5
+    $aResp = Invoke-WebRequest -UseBasicParsing -Uri $aUrl -Headers @{{ 'User-Agent' = 'PCC-Updater'; 'Accept' = 'application/vnd.github+json' }} -TimeoutSec 5
     $aObj = ([System.Text.Encoding]::UTF8.GetString($aResp.RawContentStream.ToArray())) | ConvertFrom-Json
     if ($aObj.body) {{ $body = [string]$aObj.body }}
     if ($aObj.published_at) {{ $pub = [string]$aObj.published_at }}
@@ -323,7 +332,7 @@ Write-Output $out
 $ErrorActionPreference = 'Stop'
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$headers = @{{ 'User-Agent' = 'PCCC-Updater'; 'Accept' = 'application/vnd.github+json' }}
+$headers = @{{ 'User-Agent' = 'PCC-Updater'; 'Accept' = 'application/vnd.github+json' }}
 $resp = Invoke-WebRequest -UseBasicParsing -Uri 'https://api.github.com/repos/{REPO_OWNER}/{REPO_NAME}/releases/latest' -Headers $headers -TimeoutSec 15
 Write-Output ([System.Text.Encoding]::UTF8.GetString($resp.RawContentStream.ToArray()))
 "#
@@ -354,7 +363,7 @@ fn stream_download(
 $ErrorActionPreference = 'Stop'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $req = [System.Net.HttpWebRequest]::Create('{escaped_url}')
-$req.UserAgent = 'PCCC-Updater'
+$req.UserAgent = 'PCC-Updater'
 $req.Timeout = 30000
 $req.ReadWriteTimeout = 60000
 $req.AllowAutoRedirect = $true
@@ -499,7 +508,7 @@ pub fn download_and_prepare_update(
                 archive_dir: updates_dir,
             });
         }
-        emit_progress("正在准备替换并重启 PCCC…", final_size.unwrap_or(0), final_size);
+        emit_progress("正在准备替换并重启 PCC…", final_size.unwrap_or(0), final_size);
         let target_exe = std::env::current_exe().unwrap_or_else(|_| app_dir.join("pccv1.exe"));
         let src_escaped = dl_path.to_string_lossy().replace('\'', "''");
         let dst_escaped = target_exe.to_string_lossy().replace('\'', "''");
@@ -581,7 +590,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
         });
     }
 
-    emit_progress("正在准备替换并重启 PCCC…", final_size.unwrap_or(0), final_size);
+    emit_progress("正在准备替换并重启 PCC…", final_size.unwrap_or(0), final_size);
     let src_escaped = payload_root.to_string_lossy().replace('\'', "''");
     let dst_escaped = app_dir.to_string_lossy().replace('\'', "''");
     let stage_escaped = staging_dir.to_string_lossy().replace('\'', "''");
@@ -753,8 +762,8 @@ mod tests {
     fn parse_release_json_extracts_zip_and_sha256() {
         let sample = r###"{
             "tag_name": "v1.1.2",
-            "name": "PCCC v1.1.2",
-            "html_url": "https://github.com/upend-lab/PCCC/releases/tag/v1.1.2",
+            "name": "PCC v1.1.2",
+            "html_url": "https://github.com/upend-lab/PCC/releases/tag/v1.1.2",
             "published_at": "2026-12-13T12:00:00Z",
             "body": "## 更新内容\n- 测试",
             "assets": [
@@ -791,7 +800,7 @@ mod tests {
         assert_eq!(info.asset_name.as_deref(), Some("pccv1.2.0.zip"));
         assert_eq!(
             info.download_url.as_deref(),
-            Some("https://github.com/upend-lab/PCCC/releases/download/v1.2.0/pccv1.2.0.zip")
+            Some("https://github.com/upend-lab/PCC/releases/download/v1.2.0/pccv1.2.0.zip")
         );
         assert_eq!(info.download_size, Some(14000000));
         assert_eq!(info.download_sha256.as_deref(), Some("deadbeef"));

@@ -1,6 +1,6 @@
-# PCCC · USB Mapper
+# PCC · PC Controller
 
-Windows 10/11 x64 上的 Rust 键鼠映射工具，通过 USB、ADB 和 scrcpy 控制 Android 设备，提供画面镜像、键位编辑、鼠标视角、背包/地图手指模式和灵敏度校准。当前版本为 1.1.1。
+Windows 10/11 x64 上的 Rust 键鼠映射工具，通过 USB、ADB 和 scrcpy 控制 Android 设备，支持 LOL 风格 MOBA 操作（左键平A、右键移动、QWE 指向施法）、FPS 锁视角、画面键位悬浮显示、息屏投屏、电脑音频转发及应用内免限流更新。
 
 ## 使用
 

@@ -143,7 +143,7 @@ if ($ReleaseNote -and (Test-Path -LiteralPath $ReleaseNote -PathType Leaf)) {
 Add-ReleaseFile (Join-Path $ProjectRoot 'docs/panel-assist.md') '背包地图操作说明.md'
 
 $Readme = @"
-$ReleaseName · PCCC 键鼠控制台（Rust $Version）
+$ReleaseName · PCC 键鼠控制台（Rust $Version）
 
 运行环境：Windows 10/11 64 位，无需安装 Python 或 Rust。
 启动方式：解压后双击 pccv1.exe。请保留整个文件夹，tools 和 profiles 必须与 EXE 一起移动。

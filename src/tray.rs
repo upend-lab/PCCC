@@ -62,7 +62,7 @@ pub fn trim_working_set() {
     }
 }
 
-/// Ensures only one PCCC instance runs at a time. When a second instance starts,
+/// Ensures only one PCC instance runs at a time. When a second instance starts,
 /// it broadcasts a wakeup message so the tray-minimized instance restores itself.
 pub struct SingleInstanceGuard(HANDLE);
 
@@ -71,14 +71,14 @@ unsafe impl Send for SingleInstanceGuard {}
 impl SingleInstanceGuard {
     pub fn acquire() -> Option<Self> {
         unsafe {
-            let name = wide("Local\\PCCC_SingleInstance_v1");
+            let name = wide("Local\\PCC_SingleInstance_v1");
             let handle = CreateMutexW(null(), 0, name.as_ptr());
             if handle.is_null() {
                 return None;
             }
             if GetLastError() == ERROR_ALREADY_EXISTS {
                 CloseHandle(handle);
-                let msg = RegisterWindowMessageW(wide("PCCC_WAKE_MAIN_WINDOW").as_ptr());
+                let msg = RegisterWindowMessageW(wide("PCC_WAKE_MAIN_WINDOW").as_ptr());
                 if msg != 0 {
                     PostMessageW(HWND_BROADCAST, msg, 0, 0);
                 }
@@ -136,7 +136,7 @@ impl SystemTray {
         });
         let bg = shared.clone();
         let worker = thread::Builder::new()
-            .name("pccc-tray".into())
+            .name("pcc-tray".into())
             .spawn(move || tray_loop(bg))
             .ok();
         Self {
@@ -250,7 +250,7 @@ unsafe fn add_tray_icon(hwnd: HWND, icon: HICON) {
     nid.uFlags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
     nid.uCallbackMessage = WM_TRAY;
     nid.hIcon = icon;
-    let tip = wide("PCCC · 键鼠控制台（右键菜单 / 左键显示）");
+    let tip = wide("PCC · PC Controller（右键菜单 / 左键显示）");
     let len = tip.len().min(nid.szTip.len() - 1);
     nid.szTip[..len].copy_from_slice(&tip[..len]);
     unsafe {
@@ -298,7 +298,7 @@ unsafe fn show_context_menu(hwnd: HWND) {
         if menu.is_null() {
             return;
         }
-        AppendMenuW(menu, MF_STRING, MENU_SHOW, wide("显示 PCCC 主窗口").as_ptr());
+        AppendMenuW(menu, MF_STRING, MENU_SHOW, wide("显示 PCC 主窗口").as_ptr());
         AppendMenuW(
             menu,
             MF_STRING,
@@ -317,7 +317,7 @@ unsafe fn show_context_menu(hwnd: HWND) {
             wide("画面键位显示").as_ptr(),
         );
         AppendMenuW(menu, MF_SEPARATOR, 0, null());
-        AppendMenuW(menu, MF_STRING, MENU_EXIT, wide("退出 PCCC").as_ptr());
+        AppendMenuW(menu, MF_STRING, MENU_EXIT, wide("退出 PCC").as_ptr());
 
         let mut pt = POINT::default();
         GetCursorPos(&mut pt);
@@ -398,7 +398,7 @@ fn tray_loop(shared: Arc<TrayShared>) {
         PeekMessageW(&mut msg, null_mut(), 0, 0, PM_NOREMOVE);
 
         let instance = GetModuleHandleW(null());
-        let class = wide(&format!("PCCC_TrayWindow_{tid}"));
+        let class = wide(&format!("PCC_TrayWindow_{tid}"));
         let wc = WNDCLASSW {
             lpfnWndProc: Some(tray_proc),
             hInstance: instance,
@@ -412,7 +412,7 @@ fn tray_loop(shared: Arc<TrayShared>) {
         let hwnd = CreateWindowExW(
             0,
             class.as_ptr(),
-            wide("PCCC Tray").as_ptr(),
+            wide("PCC Tray").as_ptr(),
             0,
             0,
             0,
@@ -430,7 +430,7 @@ fn tray_loop(shared: Arc<TrayShared>) {
         }
 
         let (icon, owns_icon) = load_tray_icon();
-        let wake_msg = RegisterWindowMessageW(wide("PCCC_WAKE_MAIN_WINDOW").as_ptr());
+        let wake_msg = RegisterWindowMessageW(wide("PCC_WAKE_MAIN_WINDOW").as_ptr());
         let taskbar_msg = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
 
         CTX.with(|cell| {

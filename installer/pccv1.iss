@@ -20,14 +20,14 @@
 
 [Setup]
 AppId={{8F6D8E49-2E43-4F2C-9E3E-14E5C93E7A12}
-AppName=PCCC
+AppName=PCC
 AppVersion={#AppVersion}
-AppVerName=PCCC {#AppVersion}
+AppVerName=PCC {#AppVersion}
 AppPublisher=upend-lab
-AppPublisherURL=https://github.com/upend-lab/PCCC
-DefaultDirName={autopf}\PCCC
-DefaultGroupName=PCCC
-SetupIconFile=..\assets\pccc-logo.ico
+AppPublisherURL=https://github.com/upend-lab/PCC
+DefaultDirName={autopf}\PCC
+DefaultGroupName=PCC
+SetupIconFile=..\assets\pcc-logo.ico
 PrivilegesRequired=lowest
 PrivilegesRequiredOverridesAllowed=dialog
 OutputDir={#OutputDir}
@@ -38,7 +38,7 @@ WizardStyle=modern
 DisableProgramGroupPage=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
-UninstallDisplayIcon={app}\pccc-logo.ico
+UninstallDisplayIcon={app}\pcc-logo.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -47,16 +47,16 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"
 
 [Files]
-Source: "..\assets\pccc-logo.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\assets\pcc-logo.ico"; DestDir: "{app}"; Flags: ignoreversion
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Excludes: "user-data\*"; Flags: ignoreversion recursesubdirs createallsubdirs
 #if IncludeUserData == "1"
 Source: "{#SourceDir}\user-data\*"; DestDir: "{app}\user-data"; Flags: onlyifdoesntexist recursesubdirs createallsubdirs
 #endif
 
 [Icons]
-Name: "{group}\PCCC"; Filename: "{app}\pccv1.exe"; IconFilename: "{app}\pccc-logo.ico"
-Name: "{group}\卸载 PCCC"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\PCCC"; Filename: "{app}\pccv1.exe"; IconFilename: "{app}\pccc-logo.ico"; Tasks: desktopicon
+Name: "{group}\PCC"; Filename: "{app}\pccv1.exe"; IconFilename: "{app}\pcc-logo.ico"
+Name: "{group}\卸载 PCC"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\PCC"; Filename: "{app}\pccv1.exe"; IconFilename: "{app}\pcc-logo.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\pccv1.exe"; Description: "{cm:LaunchProgram,PCCC}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\pccv1.exe"; Description: "{cm:LaunchProgram,PCC}"; Flags: nowait postinstall skipifsilent

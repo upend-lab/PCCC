@@ -118,6 +118,7 @@
     }
   },
   "hotkeys": {
+    "finger_primary": "ALT",
     "finger_toggle": "F5"
   },
   "joystick_options": {

@@ -13,6 +13,7 @@
     "pointer_click": true,
     "look": false
   },
+  "hotkeys": {"finger_primary": "ALT", "finger_toggle": "F5"},
   "bindings": {
     "W": {"kind": "joystick", "x": 0.13, "y": 0.72, "to_x": 0.13, "to_y": 0.60},
     "A": {"kind": "joystick", "x": 0.13, "y": 0.72, "to_x": 0.05, "to_y": 0.72},

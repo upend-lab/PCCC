@@ -566,13 +566,9 @@ impl App {
                     self.report(res);
                 }
 
-                let finger_lbl = if finger {
-                    "手指模式：开 · Alt"
-                } else {
-                    "手指模式：关 · Alt"
-                };
+                let finger_lbl = format!("手指模式：{} · {}", if finger { "开" } else { "关" }, self.profile.primary);
                 if cols[2]
-                    .add_enabled(mirror_ready, quiet_button(finger_lbl))
+                    .add_enabled(mirror_ready, quiet_button(&finger_lbl))
                     .clicked()
                 {
                     let res = self.backend.toggle_finger();
@@ -1168,12 +1164,17 @@ impl App {
         }
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("全局快捷键").size(14.5).strong());
+            ui.label(RichText::new("快捷键").size(14.5).strong());
             ui.add_space(6.);
+            let finger_keys = if self.profile.toggle.is_empty() {
+                self.profile.primary.clone()
+            } else {
+                format!("{} 或 {}", self.profile.primary, self.profile.toggle)
+            };
             for (title, desc, keys) in [
                 ("开启 / 暂停捕获", "全局双态开关，隐藏在系统托盘时同样生效。", vec!["F12"]),
                 ("紧急停止捕获", "任意场景强制释放键鼠控制权。", vec!["Ctrl", "Alt", "Q"]),
-                ("切换手指模式", "单按切换自由触控；MOBA 下按住 Shift+左键可临时点界面。", vec!["Alt"]),
+                ("切换手指模式", "单按切换自由触控，可在按键编辑器中改绑。", vec![finger_keys.as_str()]),
                 ("取消施法 / 关闭面板", "MOBA 瞄准技能时取消施法；FPS 模式下关闭背包/地图。", vec!["Esc"]),
             ] {
                 ui.horizontal(|ui| {

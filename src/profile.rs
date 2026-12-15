@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 use crate::{motion::TouchMotion, sensitivity::DesktopAlignment};
 
 pub const SCHEMA:&str="pc-controller.profile";
-pub const RESERVED:&[&str]=&["ESC","F12","INSERT","DELETE","CTRL","ALT","LCTRL","RCTRL","LALT","RALT"];
+pub const RESERVED:&[&str]=&["ESC","F12","INSERT","DELETE","CTRL","LCTRL","RCTRL"];
 pub fn normalize_key(name:&str)->Result<String>{
     let key=name.trim().to_uppercase();
     let key=match key.as_str(){"RETURN"=>"ENTER","ESCAPE"=>"ESC","CONTROL"=>"CTRL","SHIFT_L"=>"LSHIFT","SHIFT_R"=>"RSHIFT","CONTROL_L"=>"LCTRL","CONTROL_R"=>"RCTRL","ALT_L"=>"LALT","ALT_R"=>"RALT","PRIOR"=>"PAGEUP","NEXT"=>"PAGEDOWN","CAPS_LOCK"|"CAPITAL"=>"CAPSLOCK",_=>&key}.to_owned();
@@ -69,7 +69,7 @@ impl Default for MobaSettings {
     }
 }
 impl MobaSettings {
-    pub fn validate(mut self,toggle:&str,bindings:&Map<String,Value>,modifier_keys:&[String])->Result<Self> {
+    pub fn validate(mut self,hotkeys:[&str;2],bindings:&Map<String,Value>,modifier_keys:&[String])->Result<Self> {
         for (name,point) in [("moba.hero_center",self.hero_center),("moba.joystick_center",self.joystick_center),("moba.cancel_point",self.cancel_point)] {
             ensure!(point.iter().all(|v|v.is_finite()&&(0. ..=1.).contains(v)),"{name} 必须位于 0..1");
         }
@@ -81,7 +81,7 @@ impl MobaSettings {
             self.stop_key.clear();
         } else {
             let key=normalize_key(trimmed)?;
-            ensure!(!RESERVED.contains(&key.as_str())&&!key.starts_with("MOUSE_")&&!conflicts(&key,toggle),"MOBA 停止键 {key} 不能使用保留键、鼠标键或与手指模式热键冲突");
+            ensure!(!RESERVED.contains(&key.as_str())&&!key.starts_with("MOUSE_")&&!hotkeys.iter().any(|k|conflicts(&key,k)),"MOBA 停止键 {key} 不能使用保留键、鼠标键或与手指模式热键冲突");
             if self.enabled {
                 ensure!(!bindings.keys().chain(modifier_keys).any(|other|conflicts(&key,other)),"MOBA 停止键 {key} 与已有按键冲突");
             }
@@ -105,8 +105,12 @@ pub struct Modifier {pub key:String,pub scale:f64}
 #[derive(Clone,Debug,Default,Deserialize)]
 pub struct JoystickOptions {pub opposite:String, pub auto_sprint:Option<Sprint>,pub radius_modifier:Option<Modifier>,pub walk_modifier:Option<Modifier>}
 #[derive(Clone,Debug)]
-pub struct Profile {pub value:Value,pub bindings:BTreeMap<String,Binding>,pub mouse:Mouse,pub options:JoystickOptions,pub motion:TouchMotion,pub toggle:String,pub panels:crate::panel::PanelSettings,pub moba:Option<MobaSettings>}
+pub struct Profile {pub value:Value,pub bindings:BTreeMap<String,Binding>,pub mouse:Mouse,pub options:JoystickOptions,pub motion:TouchMotion,pub primary:String,pub toggle:String,pub panels:crate::panel::PanelSettings,pub moba:Option<MobaSettings>}
 impl Profile {
+    pub fn finger_hotkey(&self, name: &str) -> bool {
+        [self.primary.as_str(), self.toggle.as_str()].into_iter()
+            .any(|key| !key.is_empty() && (name == key || generic_key(name) == Some(key)))
+    }
     pub fn compile(value:Value)->Result<Self>{
         let mut result=object(&value,"profile")?;
         let version=result.get("version").cloned().unwrap_or(json!(0));
@@ -136,13 +140,29 @@ impl Profile {
         let moba_enabled_hint=result.get("moba").and_then(Value::as_object).and_then(|m|m.get("enabled")).and_then(Value::as_bool).unwrap_or(false);
         ensure!(!bindings.is_empty()||moba_enabled_hint,"profile 必须包含非空 bindings 或 joystick 对象");
         let hotkeys=object(result.get("hotkeys").unwrap_or(&json!({})),"hotkeys")?;
-        ensure!(hotkeys.keys().all(|k|k=="finger_toggle"),"hotkeys 仅支持 finger_toggle");
-        let toggle=value_key(hotkeys.get("finger_toggle"),"F5")?;
-        ensure!(!RESERVED.contains(&toggle.as_str())&&!toggle.starts_with("MOUSE_"),"finger_toggle 必须使用非保留键盘按键");
-        result.insert("hotkeys".into(),json!({"finger_toggle":toggle}));
+        ensure!(hotkeys.keys().all(|k|matches!(k.as_str(),"finger_primary"|"finger_toggle")),"未知的手指模式热键设置");
+        // Old profiles store only the backup. Keep their serialized shape until edited.
+        let primary = value_key(hotkeys.get("finger_primary"), "ALT")?;
+        let toggle = match hotkeys.get("finger_toggle") {
+            Some(Value::String(s)) if s.trim().is_empty() => String::new(),
+            None if primary == "F5" => String::new(),
+            other => value_key(other, "F5")?,
+        };
+        let finger_keys = [primary.as_str(), toggle.as_str()];
+        for key in finger_keys {
+            ensure!(!RESERVED.contains(&key) && !key.starts_with("MOUSE_"), "手指模式切换键不能使用 {key}");
+        }
+        ensure!(!conflicts(&primary, &toggle), "手指模式主键和备用键不能重复");
+        let is_finger_key = |key: &str| finger_keys.iter().any(|k| conflicts(key, k));
+        let mut normalized = json!({"finger_toggle":toggle});
+        if hotkeys.contains_key("finger_primary") { normalized["finger_primary"] = json!(primary); }
+        result.insert("hotkeys".into(), normalized);
+        ensure!(!bindings.contains_key("ALT") || !(bindings.contains_key("LALT") || bindings.contains_key("RALT")),
+            "ALT 已包含左右两侧，不能再单独绑定 LALT 或 RALT");
         let mut center:Option<[f64;2]>=None;
         for (key,binding) in &mut bindings {
-            ensure!(!RESERVED.contains(&key.as_str()),"{key} 是系统保留键；请使用 F4 等普通键");ensure!(!conflicts(key,&toggle),"{key} 与 finger_toggle 热键冲突");
+            ensure!(!RESERVED.contains(&key.as_str()),"{key} 是系统保留键；请使用 F4 等普通键");
+            ensure!(!is_finger_key(key),"{key} 与手指模式切换键冲突，请先改绑其中一项");
             let b=binding.as_object_mut().with_context(||format!("{key} 的绑定必须是对象"))?;
             let kind=b.get("kind").and_then(Value::as_str).unwrap_or(if b.contains_key("kind"){""}else{"tap"}).to_owned();
             ensure!(["tap","hold","joystick","skill"].contains(&kind.as_str()),"{key} 的 kind 不支持");b.insert("kind".into(),kind.clone().into());
@@ -171,7 +191,7 @@ impl Profile {
         for (option,default,scale,max) in [("radius_modifier","LSHIFT",1.8,5.),("walk_modifier","RSHIFT",0.4,1.)] {
             let Some(modifier)=raw_options.get(option).filter(|m|!m.is_null())else{continue};
             let modifier=object(modifier,option)?;ensure!(center.is_some(),"{option} 配置中须有摇杆");let key=value_key(modifier.get("key"),default)?;
-            ensure!(!RESERVED.contains(&key.as_str())&&!key.starts_with("MOUSE_")&&!conflicts(&key,&toggle),"半径修饰键必须使用非保留键盘按键");
+            ensure!(!RESERVED.contains(&key.as_str())&&!key.starts_with("MOUSE_")&&!is_finger_key(&key),"摇杆修饰键 {key} 不能使用保留键、鼠标键或与手指模式切换键冲突");
             ensure!(!bindings.keys().chain(&modifier_keys).any(|other|conflicts(&key,other)),"半径修饰键与已有按键冲突");
             options[option]=json!({"key":key,"scale":number(modifier.get("scale").or(Some(&json!(scale))),option,0.1,max)?});modifier_keys.push(key);
         }
@@ -192,7 +212,7 @@ impl Profile {
             } else {
                 ensure!(raw_moba.is_object(),"moba 参数须为对象");
                 let parsed:MobaSettings=serde_json::from_value(raw_moba)?;
-                let validated=parsed.validate(&toggle,&bindings,&modifier_keys)?;
+                let validated=parsed.validate(finger_keys,&bindings,&modifier_keys)?;
                 result.insert("moba".into(),serde_json::to_value(&validated)?);
                 Some(validated)
             }
@@ -202,8 +222,8 @@ impl Profile {
         result.insert("bindings".into(),Value::Object(bindings));result.insert("joystick_options".into(),options);result.insert("mouse".into(),Value::Object(mouse));
         let value=Value::Object(result);
         let bindings:BTreeMap<String,Binding>=value["bindings"].as_object().unwrap().iter().map(|(key,binding)|{let mut typed=binding.clone();if typed["kind"]!="joystick" {let typed=typed.as_object_mut().unwrap();typed.remove("to_x");typed.remove("to_y");}Ok((key.clone(),serde_json::from_value(typed)?))}).collect::<Result<_>>()?;
-        let panels=if let Some(settings)=value.get("panel_assist"){serde_json::from_value::<crate::panel::PanelSettings>(settings.clone())?.validate(&toggle)?}else{let mut panels=crate::panel::PanelSettings::default();panels.enabled=![&panels.map_key,&panels.backpack_key].iter().any(|key|conflicts(key,&toggle));panels};
-        Ok(Self{bindings,mouse:serde_json::from_value(value["mouse"].clone())?,options:serde_json::from_value(value["joystick_options"].clone())?,motion,toggle,value,panels,moba})
+        let panels=if let Some(settings)=value.get("panel_assist"){serde_json::from_value::<crate::panel::PanelSettings>(settings.clone())?.validate(finger_keys)?}else{let mut panels=crate::panel::PanelSettings::default();panels.enabled=!is_finger_key(&panels.map_key)&&!is_finger_key(&panels.backpack_key);panels};
+        Ok(Self{bindings,mouse:serde_json::from_value(value["mouse"].clone())?,options:serde_json::from_value(value["joystick_options"].clone())?,motion,primary,toggle,value,panels,moba})
     }
     pub fn load(path:&std::path::Path)->Result<Self>{Self::compile(serde_json::from_slice(&std::fs::read(path).with_context(||format!("无法读取配置 {}",path.display()))?)?)}
     pub fn is_moba(&self)->bool{self.moba.as_ref().is_some_and(|m|m.enabled)}
@@ -232,6 +252,7 @@ pub const BLANK_LANDSCAPE_PROFILE_JSON: &str = r#"{
     "bounds": [0.3, 0.15, 0.95, 0.88],
     "look": true
   },
+  "hotkeys": {"finger_primary": "ALT", "finger_toggle": "F5"},
   "bindings": {
     "W": {"kind": "joystick", "x": 0.164, "y": 0.735, "to_x": 0.164, "to_y": 0.615},
     "A": {"kind": "joystick", "x": 0.164, "y": 0.735, "to_x": 0.104, "to_y": 0.735},

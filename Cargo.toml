@@ -6,6 +6,14 @@ rust-version = "1.100"
 description = "PCC (PC Controller) Windows keyboard and mouse controller for Android"
 license = "MIT"
 
+[lib]
+name = "pccv1"
+path = "src/lib.rs"
+
+[[bin]]
+name = "PCC"
+path = "src/main.rs"
+
 [features]
 default = []
 standalone = ["dep:flate2"]

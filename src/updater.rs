@@ -20,6 +20,12 @@ use crate::embedded::IS_STANDALONE;
 
 pub const REPO_OWNER: &str = "upend-lab";
 pub const REPO_NAME: &str = "PCC";
+pub const ASSET_SLUG: &str = "pcc";
+
+#[cfg(target_arch = "aarch64")]
+pub const PLATFORM_KEY: &str = "windows-arm64";
+#[cfg(not(target_arch = "aarch64"))]
+pub const PLATFORM_KEY: &str = "windows-x86_64";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReleaseInfo {
@@ -92,26 +98,130 @@ fn pick_preferred_asset_name<'a, T>(
     items: &'a [T],
     name_of: impl Fn(&'a T) -> Option<&'a str>,
 ) -> Option<&'a T> {
+    let platform_marker = format!("-{PLATFORM_KEY}");
+    let is_setup = |lower: &str| lower.ends_with("-setup.exe");
+    let is_new_binary = |lower: &str| {
+        lower.starts_with(&format!("{ASSET_SLUG}-"))
+            && lower.contains(&platform_marker)
+            && lower.ends_with(".exe")
+            && !is_setup(lower)
+    };
+    let is_legacy_standalone = |lower: &str| lower.contains("standalone") && lower.ends_with(".exe");
+    let is_new_archive = |lower: &str| {
+        lower.starts_with(&format!("{ASSET_SLUG}-"))
+            && lower.contains(&platform_marker)
+            && lower.ends_with(".zip")
+    };
+    let is_any_zip = |lower: &str| lower.ends_with(".zip");
+
     if IS_STANDALONE {
         items
             .iter()
-            .find(|a| {
-                name_of(a).is_some_and(|n| {
-                    let lower = n.to_ascii_lowercase();
-                    lower.contains("standalone") && lower.ends_with(".exe")
-                })
+            .find(|a| name_of(a).is_some_and(|n| is_new_binary(&n.to_ascii_lowercase())))
+            .or_else(|| {
+                items
+                    .iter()
+                    .find(|a| name_of(a).is_some_and(|n| is_legacy_standalone(&n.to_ascii_lowercase())))
             })
             .or_else(|| {
-                items.iter().find(|a| {
-                    name_of(a).is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip"))
-                })
+                items
+                    .iter()
+                    .find(|a| name_of(a).is_some_and(|n| is_new_archive(&n.to_ascii_lowercase())))
+            })
+            .or_else(|| {
+                items
+                    .iter()
+                    .find(|a| name_of(a).is_some_and(|n| is_any_zip(&n.to_ascii_lowercase())))
             })
     } else {
         items
             .iter()
-            .find(|a| name_of(a).is_some_and(|n| n.to_ascii_lowercase().ends_with(".zip")))
+            .find(|a| name_of(a).is_some_and(|n| is_new_archive(&n.to_ascii_lowercase())))
+            .or_else(|| {
+                items
+                    .iter()
+                    .find(|a| name_of(a).is_some_and(|n| is_any_zip(&n.to_ascii_lowercase())))
+            })
             .or_else(|| items.first())
     }
+}
+
+pub fn parse_latest_json(json_text: &str) -> Result<ReleaseInfo> {
+    let v: Value = serde_json::from_str(json_text).context("解析 latest.json 失败")?;
+    let raw_version = v["version"]
+        .as_str()
+        .or_else(|| v["tag"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .context("latest.json 缺少 version")?;
+    let version = normalize_version(raw_version);
+    ensure!(!version.is_empty(), "latest.json version 无效");
+    let tag = v["tag"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("v{version}"));
+    let name = v["name"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("PCC {tag}"));
+    let html_url = v["html_url"]
+        .as_str()
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .unwrap_or_else(|| format!("https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag/{tag}"));
+    let body = v["notes"]
+        .as_str()
+        .or_else(|| v["body"].as_str())
+        .unwrap_or_default()
+        .to_owned();
+    let published_at = v["published_at"].as_str().unwrap_or_default().to_owned();
+
+    let platform = &v["platforms"][PLATFORM_KEY];
+    let preferred = if IS_STANDALONE {
+        platform.get("binary").or_else(|| platform.get("archive"))
+    } else {
+        platform.get("archive").or_else(|| platform.get("binary"))
+    };
+
+    let asset_name = preferred
+        .and_then(|a| a["name"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned);
+    let download_url = preferred
+        .and_then(|a| a["url"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .or_else(|| {
+            asset_name.as_ref().map(|n| {
+                format!("https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/{tag}/{n}")
+            })
+        });
+    let download_size = preferred.and_then(|a| a["size"].as_u64());
+    let download_sha256 = preferred
+        .and_then(|a| a["sha256"].as_str())
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_ascii_lowercase);
+
+    Ok(ReleaseInfo {
+        tag,
+        version,
+        name,
+        html_url,
+        asset_name,
+        download_url,
+        download_size,
+        download_sha256,
+        body,
+        published_at,
+    })
 }
 
 pub fn parse_release_json(json_text: &str) -> Result<ReleaseInfo> {
@@ -185,9 +295,9 @@ pub fn parse_web_release_manifest(
     let version = normalize_version(&tag);
     let html_url = format!("https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/tag/{tag}");
     let default_asset = if IS_STANDALONE {
-        format!("pccv{version}-standalone.exe")
+        format!("{ASSET_SLUG}-{version}-{PLATFORM_KEY}.exe")
     } else {
-        format!("pccv{version}.zip")
+        format!("{ASSET_SLUG}-{version}-{PLATFORM_KEY}.zip")
     };
 
     let (asset_name, download_size, download_sha256) = if let Some(text) = manifest_json {
@@ -284,13 +394,24 @@ function Resolve-LatestTag {{
 
 $tag = Resolve-LatestTag
 $ver = $tag.TrimStart('v', 'V')
-$manifest = ''
+$latestJson = ''
 try {{
-    $mUrl = "https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/$tag/pccv$ver-sha256.json"
-    $mResp = Invoke-WebRequest -UseBasicParsing -Uri $mUrl -Headers @{{ 'User-Agent' = 'PCC-Updater' }} -TimeoutSec 15
-    $manifest = [System.Text.Encoding]::UTF8.GetString($mResp.RawContentStream.ToArray())
+    $lUrl = "https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/$tag/latest.json"
+    $lResp = Invoke-WebRequest -UseBasicParsing -Uri $lUrl -Headers @{{ 'User-Agent' = 'PCC-Updater' }} -TimeoutSec 15
+    $latestJson = [System.Text.Encoding]::UTF8.GetString($lResp.RawContentStream.ToArray())
 }} catch {{
-    $manifest = ''
+    $latestJson = ''
+}}
+
+$manifest = ''
+if ([string]::IsNullOrWhiteSpace($latestJson)) {{
+    try {{
+        $mUrl = "https://github.com/{REPO_OWNER}/{REPO_NAME}/releases/download/$tag/pccv$ver-sha256.json"
+        $mResp = Invoke-WebRequest -UseBasicParsing -Uri $mUrl -Headers @{{ 'User-Agent' = 'PCC-Updater' }} -TimeoutSec 15
+        $manifest = [System.Text.Encoding]::UTF8.GetString($mResp.RawContentStream.ToArray())
+    }} catch {{
+        $manifest = ''
+    }}
 }}
 
 $body = ''
@@ -307,6 +428,7 @@ try {{
 
 $out = @{{
     tag = $tag
+    latest_json = $latestJson
     manifest = $manifest
     body = $body
     published_at = $pub
@@ -317,10 +439,21 @@ Write-Output $out
 
     if let Ok(raw) = run_ps(&web_script, Duration::from_secs(25), cancel) {
         if let Ok(obj) = serde_json::from_str::<Value>(raw.trim()) {
+            let body = obj["body"].as_str().unwrap_or_default().to_owned();
+            let pub_at = obj["published_at"].as_str().unwrap_or_default().to_owned();
+            if let Some(latest_text) = obj["latest_json"].as_str().filter(|s| !s.trim().is_empty()) {
+                if let Ok(mut info) = parse_latest_json(latest_text) {
+                    if info.body.trim().is_empty() && !body.is_empty() {
+                        info.body = body;
+                    }
+                    if info.published_at.trim().is_empty() && !pub_at.is_empty() {
+                        info.published_at = pub_at;
+                    }
+                    return Ok(info);
+                }
+            }
             if let Some(tag) = obj["tag"].as_str().filter(|s| !s.trim().is_empty()) {
                 let manifest = obj["manifest"].as_str().filter(|s| !s.trim().is_empty());
-                let body = obj["body"].as_str().unwrap_or_default().to_owned();
-                let pub_at = obj["published_at"].as_str().unwrap_or_default().to_owned();
                 return parse_web_release_manifest(tag, manifest, body, pub_at);
             }
         }
@@ -605,7 +738,7 @@ pub fn download_and_prepare_update(
     let asset_name = release
         .asset_name
         .as_deref()
-        .unwrap_or("pccv-update.zip");
+        .unwrap_or("pcc-update.zip");
 
     let updates_dir = data_dir.join("updates");
     fs::create_dir_all(&updates_dir)?;
@@ -640,7 +773,7 @@ pub fn download_and_prepare_update(
             });
         }
         emit_progress("正在准备替换并重启 PCC…", final_size.unwrap_or(0), final_size);
-        let target_exe = std::env::current_exe().unwrap_or_else(|_| app_dir.join("pccv1.exe"));
+        let target_exe = std::env::current_exe().unwrap_or_else(|_| app_dir.join("PCC.exe"));
         let work_dir = target_exe.parent().unwrap_or(app_dir);
         let apply_script =
             build_standalone_apply_script(&log_path, pid, &dl_path, &target_exe, work_dir);
@@ -669,10 +802,11 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
     );
     run_ps(&unzip_script, Duration::from_secs(60), cancel).context("解压更新包失败")?;
 
-    let payload_root = find_extracted_app_dir(&staging_dir)
-        .context("更新包结构异常：未找到 pccv1.exe")?;
+    let (payload_root, exe_name) = find_extracted_app_dir(&staging_dir)
+        .context("更新包结构异常：未找到 PCC.exe")?;
 
-    if !packaged || !app_dir.join("pccv1.exe").is_file() {
+    let has_local_exe = app_dir.join("PCC.exe").is_file() || app_dir.join("pccv1.exe").is_file();
+    if !packaged || !has_local_exe {
         return Ok(UpdateOutcome::DownloadedDevArchive {
             version: release.version.clone(),
             archive_dir: payload_root,
@@ -680,7 +814,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
     }
 
     emit_progress("正在准备替换并重启 PCC…", final_size.unwrap_or(0), final_size);
-    let exe_path = app_dir.join("pccv1.exe");
+    let exe_path = app_dir.join(exe_name);
     let apply_script = build_directory_apply_script(
         &log_path,
         pid,
@@ -717,15 +851,21 @@ pub fn launch_update_script(script_path: &Path) -> Result<()> {
     Ok(())
 }
 
-fn find_extracted_app_dir(root: &Path) -> Option<PathBuf> {
-    if root.join("pccv1.exe").is_file() {
-        return Some(root.to_path_buf());
+fn find_extracted_app_dir(root: &Path) -> Option<(PathBuf, &'static str)> {
+    for exe in ["PCC.exe", "pccv1.exe"] {
+        if root.join(exe).is_file() {
+            return Some((root.to_path_buf(), exe));
+        }
     }
     let entries = fs::read_dir(root).ok()?;
     for entry in entries.flatten() {
         let path = entry.path();
-        if path.is_dir() && path.join("pccv1.exe").is_file() {
-            return Some(path);
+        if path.is_dir() {
+            for exe in ["PCC.exe", "pccv1.exe"] {
+                if path.join(exe).is_file() {
+                    return Some((path, exe));
+                }
+            }
         }
     }
     None
@@ -838,13 +978,115 @@ mod tests {
         let info = parse_web_release_manifest("v1.2.0", Some(manifest), String::new(), String::new()).unwrap();
         assert_eq!(info.tag, "v1.2.0");
         assert_eq!(info.version, "1.2.0");
-        assert_eq!(info.asset_name.as_deref(), Some("pccv1.2.0.zip"));
-        assert_eq!(
-            info.download_url.as_deref(),
-            Some("https://github.com/upend-lab/PCC/releases/download/v1.2.0/pccv1.2.0.zip")
-        );
-        assert_eq!(info.download_size, Some(14000000));
-        assert_eq!(info.download_sha256.as_deref(), Some("deadbeef"));
+        if IS_STANDALONE {
+            assert_eq!(info.asset_name.as_deref(), Some("pccv1.2.0-standalone.exe"));
+            assert_eq!(
+                info.download_url.as_deref(),
+                Some("https://github.com/upend-lab/PCC/releases/download/v1.2.0/pccv1.2.0-standalone.exe")
+            );
+            assert_eq!(info.download_size, Some(13000000));
+            assert_eq!(info.download_sha256.as_deref(), Some("cafebabe"));
+        } else {
+            assert_eq!(info.asset_name.as_deref(), Some("pccv1.2.0.zip"));
+            assert_eq!(
+                info.download_url.as_deref(),
+                Some("https://github.com/upend-lab/PCC/releases/download/v1.2.0/pccv1.2.0.zip")
+            );
+            assert_eq!(info.download_size, Some(14000000));
+            assert_eq!(info.download_sha256.as_deref(), Some("deadbeef"));
+        }
+    }
+
+    #[test]
+    fn parse_latest_json_selects_platform_artifact_and_sha256() {
+        let sample = r###"{
+            "slug": "pcc",
+            "version": "1.2.5",
+            "tag": "v1.2.5",
+            "name": "PCC v1.2.5",
+            "published_at": "2026-12-15T10:00:00Z",
+            "notes": "发布说明",
+            "html_url": "https://github.com/upend-lab/PCC/releases/tag/v1.2.5",
+            "platforms": {
+                "windows-x86_64": {
+                    "binary": {
+                        "name": "pcc-1.2.5-windows-x86_64.exe",
+                        "url": "https://github.com/upend-lab/PCC/releases/download/v1.2.5/pcc-1.2.5-windows-x86_64.exe",
+                        "size": 11000000,
+                        "sha256": "1111AAAA"
+                    },
+                    "archive": {
+                        "name": "pcc-1.2.5-windows-x86_64.zip",
+                        "url": "https://github.com/upend-lab/PCC/releases/download/v1.2.5/pcc-1.2.5-windows-x86_64.zip",
+                        "size": 12000000,
+                        "sha256": "2222BBBB"
+                    },
+                    "installer": {
+                        "name": "pcc-1.2.5-windows-x86_64-setup.exe",
+                        "url": "https://github.com/upend-lab/PCC/releases/download/v1.2.5/pcc-1.2.5-windows-x86_64-setup.exe",
+                        "size": 13000000,
+                        "sha256": "3333CCCC"
+                    }
+                }
+            }
+        }"###;
+        let info = parse_latest_json(sample).unwrap();
+        assert_eq!(info.tag, "v1.2.5");
+        assert_eq!(info.version, "1.2.5");
+        assert_eq!(info.body, "发布说明");
+        if IS_STANDALONE {
+            assert_eq!(info.asset_name.as_deref(), Some("pcc-1.2.5-windows-x86_64.exe"));
+            assert_eq!(info.download_size, Some(11000000));
+            assert_eq!(info.download_sha256.as_deref(), Some("1111aaaa"));
+        } else {
+            assert_eq!(info.asset_name.as_deref(), Some("pcc-1.2.5-windows-x86_64.zip"));
+            assert_eq!(info.download_size, Some(12000000));
+            assert_eq!(info.download_sha256.as_deref(), Some("2222bbbb"));
+        }
+    }
+
+    #[test]
+    fn parse_release_json_prefers_new_naming_and_ignores_setup_exe() {
+        let sample = r###"{
+            "tag_name": "v1.2.5",
+            "name": "PCC v1.2.5",
+            "html_url": "https://github.com/upend-lab/PCC/releases/tag/v1.2.5",
+            "published_at": "2026-12-15T12:00:00Z",
+            "body": "## 更新内容",
+            "assets": [
+                {
+                    "name": "SHA256SUMS.txt",
+                    "size": 512,
+                    "browser_download_url": "https://example.com/SHA256SUMS.txt"
+                },
+                {
+                    "name": "pcc-1.2.5-windows-x86_64-setup.exe",
+                    "size": 14000000,
+                    "digest": "sha256:9999",
+                    "browser_download_url": "https://example.com/pcc-1.2.5-windows-x86_64-setup.exe"
+                },
+                {
+                    "name": "pcc-1.2.5-windows-x86_64.exe",
+                    "size": 11500000,
+                    "digest": "sha256:AAAA",
+                    "browser_download_url": "https://example.com/pcc-1.2.5-windows-x86_64.exe"
+                },
+                {
+                    "name": "pcc-1.2.5-windows-x86_64.zip",
+                    "size": 12500000,
+                    "digest": "sha256:BBBB",
+                    "browser_download_url": "https://example.com/pcc-1.2.5-windows-x86_64.zip"
+                }
+            ]
+        }"###;
+        let info = parse_release_json(sample).unwrap();
+        if IS_STANDALONE {
+            assert_eq!(info.asset_name.as_deref(), Some("pcc-1.2.5-windows-x86_64.exe"));
+            assert_eq!(info.download_sha256.as_deref(), Some("aaaa"));
+        } else {
+            assert_eq!(info.asset_name.as_deref(), Some("pcc-1.2.5-windows-x86_64.zip"));
+            assert_eq!(info.download_sha256.as_deref(), Some("bbbb"));
+        }
     }
 
     #[test]
@@ -852,7 +1094,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let cn_dst = dir.path().join("中文路径_PCC");
         let log = dir.path().join("apply_update.log");
-        let exe = cn_dst.join("pccv1.exe");
+        let exe = cn_dst.join("PCC.exe");
 
         let s1 = build_standalone_apply_script(&log, 99999, &dir.path().join("dl.exe"), &exe, &cn_dst);
         let p1 = dir.path().join("standalone.ps1");

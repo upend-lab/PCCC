@@ -1,14 +1,14 @@
 #ifndef AppVersion
-  #define AppVersion "1.1.2"
+  #define AppVersion "1.2.4"
 #endif
 #ifndef SourceDir
-  #define SourceDir "..\dist\pccv1.1.2"
+  #define SourceDir "..\dist\pcc-1.2.4-windows-x86_64"
 #endif
 #ifndef OutputDir
   #define OutputDir "..\dist"
 #endif
 #ifndef OutputBaseFilename
-  #define OutputBaseFilename "pccv1.1.2-setup"
+  #define OutputBaseFilename "pcc-1.2.4-windows-x86_64-setup"
 #endif
 #ifndef IncludeUserData
   #ifexist "{#SourceDir}\user-data\*"
@@ -54,9 +54,9 @@ Source: "{#SourceDir}\user-data\*"; DestDir: "{app}\user-data"; Flags: onlyifdoe
 #endif
 
 [Icons]
-Name: "{group}\PCC"; Filename: "{app}\pccv1.exe"; IconFilename: "{app}\pcc-logo.ico"
+Name: "{group}\PCC"; Filename: "{app}\PCC.exe"; IconFilename: "{app}\pcc-logo.ico"
 Name: "{group}\卸载 PCC"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\PCC"; Filename: "{app}\pccv1.exe"; IconFilename: "{app}\pcc-logo.ico"; Tasks: desktopicon
+Name: "{autodesktop}\PCC"; Filename: "{app}\PCC.exe"; IconFilename: "{app}\pcc-logo.ico"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\pccv1.exe"; Description: "{cm:LaunchProgram,PCC}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\PCC.exe"; Description: "{cm:LaunchProgram,PCC}"; Flags: nowait postinstall skipifsilent

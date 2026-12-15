@@ -7,7 +7,10 @@
     [switch]$RefreshProfiles,
     [switch]$SkipUserData,
     [string]$TargetDir = '.build/rust-target',
-    [string]$Version = ''
+    [string]$Version = '',
+    [string]$Os = 'windows',
+    [string]$Arch = 'x86_64',
+    [string]$PublishedAt = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -17,18 +20,28 @@ if ([string]::IsNullOrWhiteSpace($Version)) {
     if ($CargoToml -match '(?m)^version\s*=\s*"([^"]+)"') {
         $Version = $Matches[1]
     } else {
-        $Version = '1.1.2'
+        $Version = '1.2.4'
     }
 }
+$Slug = 'pcc'
 $Version = $Version.Trim().TrimStart('v', 'V')
-$ReleaseName = "pccv$Version"
+$Tag = "v$Version"
+$Os = $Os.Trim().ToLowerInvariant()
+$Arch = $Arch.Trim().ToLowerInvariant()
+$PlatformKey = "$Os-$Arch"
+$BaseName = "$Slug-$Version-$PlatformKey"
 $BuildRoot = Join-Path $ProjectRoot '.build'
 $CargoTarget = if ([System.IO.Path]::IsPathRooted($TargetDir)) { $TargetDir } else { Join-Path $ProjectRoot $TargetDir }
 $DistRoot = Join-Path $ProjectRoot 'dist'
-$Output = Join-Path $DistRoot $ReleaseName
-$Archive = Join-Path $DistRoot "$ReleaseName.zip"
-$StandaloneExe = Join-Path $DistRoot "$ReleaseName-standalone.exe"
-$SetupExe = Join-Path $DistRoot "$ReleaseName-setup.exe"
+$Output = Join-Path $DistRoot $BaseName
+$Archive = Join-Path $DistRoot "$BaseName.zip"
+$StandaloneExe = Join-Path $DistRoot "$BaseName.exe"
+$SetupBaseName = "$BaseName-setup"
+$SetupExe = Join-Path $DistRoot "$SetupBaseName.exe"
+$LatestJsonPath = Join-Path $DistRoot 'latest.json'
+$ChecksumsPath = Join-Path $DistRoot 'SHA256SUMS.txt'
+$RepoOwner = 'upend-lab'
+$RepoName = 'PCC'
 $Runtime = Join-Path $ProjectRoot 'tools/scrcpy-win64-v3.3.3'
 $RuntimeFiles = @(
     'adb.exe', 'AdbWinApi.dll', 'AdbWinUsbApi.dll', 'scrcpy.exe', 'scrcpy-server',
@@ -82,9 +95,10 @@ if (-not $SkipBuild) {
     }
 }
 
-$BuiltExe = Join-Path $CargoTarget 'release/pccv1.exe'
+$BuiltExe = Join-Path $CargoTarget 'release/PCC.exe'
 if (-not (Test-Path -LiteralPath $BuiltExe -PathType Leaf)) { throw "Missing Rust release: $BuiltExe" }
 New-Item -ItemType Directory -Path $Output -Force | Out-Null
+Remove-Item -LiteralPath (Join-Path $Output 'pccv1.exe') -Force -ErrorAction SilentlyContinue
 $Files = [System.Collections.Generic.List[string]]::new()
 
 function Add-ReleaseFile([string]$Source, [string]$Relative, [switch]$Preserve) {
@@ -96,7 +110,7 @@ function Add-ReleaseFile([string]$Source, [string]$Relative, [switch]$Preserve) 
     $Files.Add($Relative.Replace('\', '/'))
 }
 
-Add-ReleaseFile $BuiltExe 'pccv1.exe'
+Add-ReleaseFile $BuiltExe 'PCC.exe'
 $VsWhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio/Installer/vswhere.exe'
 $Crt = $null
 if (Test-Path -LiteralPath $VsWhere) {
@@ -133,8 +147,13 @@ if (-not $SkipUserData -and (Test-Path -LiteralPath $Settings)) {
     Add-ReleaseFile $ReleaseSettingsPath 'user-data/settings.json'
 }
 Add-ReleaseFile (Join-Path $ProjectRoot 'docs/sensitivity.md') '端游灵敏度对齐说明.md'
-$ReleaseNote = Join-Path $ProjectRoot "docs/releases/$ReleaseName.md"
-if (-not (Test-Path -LiteralPath $ReleaseNote -PathType Leaf)) {
+$VersionReleaseNote = @(
+    (Join-Path $ProjectRoot "docs/releases/$Tag.md"),
+    (Join-Path $ProjectRoot "docs/releases/pccv$Version.md"),
+    (Join-Path $ProjectRoot "docs/releases/$BaseName.md")
+) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+$ReleaseNote = $VersionReleaseNote
+if (-not $ReleaseNote) {
     $ReleaseNote = Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'docs/releases') -Filter '*.md' -File -ErrorAction SilentlyContinue |
         Sort-Object Name -Descending | Select-Object -First 1 -ExpandProperty FullName
 }
@@ -144,10 +163,10 @@ if ($ReleaseNote -and (Test-Path -LiteralPath $ReleaseNote -PathType Leaf)) {
 Add-ReleaseFile (Join-Path $ProjectRoot 'docs/panel-assist.md') '背包地图操作说明.md'
 
 $Readme = @"
-$ReleaseName · PCC 键鼠控制台（Rust $Version）
+$BaseName · PCC 键鼠控制台（Rust $Version）
 
 运行环境：Windows 10/11 64 位，无需安装 Python 或 Rust。
-启动方式：解压后双击 pccv1.exe。请保留整个文件夹，tools 和 profiles 必须与 EXE 一起移动。
+启动方式：解压后双击 PCC.exe。请保留整个文件夹，tools 和 profiles 必须与 EXE 一起移动。
 
 1. 手机开启 USB 调试，通过 USB 数据线连接电脑，在手机上允许调试。
 2. 在控制台中选择设备并连接，启动画面镜像。
@@ -176,7 +195,7 @@ profiles：默认键位模板。
 Set-Content -LiteralPath (Join-Path $Output '使用说明.txt') -Value $Readme -Encoding UTF8
 $Files.Add('使用说明.txt')
 
-Invoke-DiagnoseSmoke (Join-Path $Output 'pccv1.exe') $Output 'Portable release'
+Invoke-DiagnoseSmoke (Join-Path $Output 'PCC.exe') $Output 'Portable release'
 
 $Manifest = @(foreach ($Relative in $Files | Sort-Object) {
     $Path = Join-Path $Output $Relative
@@ -192,7 +211,7 @@ if (-not $NoZip) {
     $Zip = [System.IO.Compression.ZipArchive]::new($ArchiveStream, [System.IO.Compression.ZipArchiveMode]::Create)
     try {
         foreach ($Relative in $Files | Sort-Object) {
-            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Zip, (Join-Path $Output $Relative), "$ReleaseName/$Relative", [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+            [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($Zip, (Join-Path $Output $Relative), "$BaseName/$Relative", [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
         }
     } finally { $Zip.Dispose() }
     Write-Output "Archive: $Archive"
@@ -214,12 +233,12 @@ if (-not $SkipStandalone) {
         [Environment]::SetEnvironmentVariable('RUSTFLAGS', $OriginalRustFlags, 'Process')
         Pop-Location
     }
-    $BuiltStandalone = Join-Path $CargoTarget 'release/pccv1.exe'
+    $BuiltStandalone = Join-Path $CargoTarget 'release/PCC.exe'
     if (-not (Test-Path -LiteralPath $BuiltStandalone -PathType Leaf)) { throw "Missing standalone binary: $BuiltStandalone" }
     Copy-Item -LiteralPath $BuiltStandalone -Destination $StandaloneExe -Force
     $IsolatedDir = Join-Path $BuildRoot ('standalone-smoke/' + [guid]::NewGuid().ToString('N'))
     New-Item -ItemType Directory -Path $IsolatedDir -Force | Out-Null
-    $IsolatedExe = Join-Path $IsolatedDir "$ReleaseName-standalone.exe"
+    $IsolatedExe = Join-Path $IsolatedDir "$BaseName.exe"
     Copy-Item -LiteralPath $StandaloneExe -Destination $IsolatedExe -Force
     Invoke-DiagnoseSmoke $IsolatedExe $IsolatedDir 'Standalone EXE'
     Write-Output "Standalone: $StandaloneExe"
@@ -240,7 +259,7 @@ if (-not $SkipInstaller) {
     if ($IsccPath -and (Test-Path -LiteralPath $IssFile -PathType Leaf)) {
         $HasUserData = [bool](Get-ChildItem -LiteralPath (Join-Path $Output 'user-data') -Recurse -File -ErrorAction SilentlyContinue | Select-Object -First 1)
         $IncludeUserData = if ($HasUserData) { '1' } else { '0' }
-        & $IsccPath "/DAppVersion=$Version" "/DSourceDir=$Output" "/DOutputDir=$DistRoot" "/DOutputBaseFilename=$ReleaseName-setup" "/DIncludeUserData=$IncludeUserData" $IssFile
+        & $IsccPath "/DAppVersion=$Version" "/DSourceDir=$Output" "/DOutputDir=$DistRoot" "/DOutputBaseFilename=$SetupBaseName" "/DIncludeUserData=$IncludeUserData" $IssFile
         if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed: $LASTEXITCODE" }
         Write-Output "Installer: $SetupExe"
     } elseif ($RequireInstaller) {
@@ -249,6 +268,65 @@ if (-not $SkipInstaller) {
         Write-Output 'Installer: skipped (Inno Setup not installed locally)'
     }
 }
+
+$Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+$DistArtifacts = [ordered]@{}
+if (-not $SkipStandalone -and (Test-Path -LiteralPath $StandaloneExe -PathType Leaf)) {
+    $DistArtifacts['binary'] = $StandaloneExe
+}
+if (-not $NoZip -and (Test-Path -LiteralPath $Archive -PathType Leaf)) {
+    $DistArtifacts['archive'] = $Archive
+}
+if (-not $SkipInstaller -and (Test-Path -LiteralPath $SetupExe -PathType Leaf)) {
+    $DistArtifacts['installer'] = $SetupExe
+}
+
+$SumEntries = [System.Collections.Generic.List[object]]::new()
+$PlatformAssets = [ordered]@{}
+foreach ($Kind in $DistArtifacts.Keys) {
+    $ArtifactPath = $DistArtifacts[$Kind]
+    $FileName = Split-Path -Leaf $ArtifactPath
+    $Size = (Get-Item -LiteralPath $ArtifactPath).Length
+    $Sha256 = (Get-FileHash -LiteralPath $ArtifactPath -Algorithm SHA256).Hash.ToLowerInvariant()
+    $PlatformAssets[$Kind] = [ordered]@{
+        name   = $FileName
+        url    = "https://github.com/$RepoOwner/$RepoName/releases/download/$Tag/$FileName"
+        size   = $Size
+        sha256 = $Sha256
+    }
+    $SumEntries.Add([PSCustomObject]@{ Name = $FileName; Sha256 = $Sha256 })
+}
+
+$SumLines = @($SumEntries | Sort-Object Name | ForEach-Object { "$($_.Sha256)  $($_.Name)" })
+$SumText = if ($SumLines.Count -gt 0) { ($SumLines -join "`n") + "`n" } else { '' }
+[System.IO.File]::WriteAllText($ChecksumsPath, $SumText, $Utf8NoBom)
+Write-Output "Checksums: $ChecksumsPath"
+
+$ResolvedPublishedAt = if ([string]::IsNullOrWhiteSpace($PublishedAt)) {
+    (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+} else {
+    $PublishedAt.Trim()
+}
+$ReleaseNotesBody = if ($VersionReleaseNote -and (Test-Path -LiteralPath $VersionReleaseNote -PathType Leaf)) {
+    (Get-Content -LiteralPath $VersionReleaseNote -Raw -Encoding UTF8).Trim()
+} else {
+    ''
+}
+$LatestManifest = [ordered]@{
+    slug         = $Slug
+    version      = $Version
+    tag          = $Tag
+    name         = "PCC $Tag"
+    published_at = $ResolvedPublishedAt
+    notes        = $ReleaseNotesBody
+    html_url     = "https://github.com/$RepoOwner/$RepoName/releases/tag/$Tag"
+    platforms    = [ordered]@{
+        $PlatformKey = $PlatformAssets
+    }
+}
+$LatestJsonText = (ConvertTo-Json -InputObject $LatestManifest -Depth 6) + "`n"
+[System.IO.File]::WriteAllText($LatestJsonPath, $LatestJsonText, $Utf8NoBom)
+Write-Output "Manifest: $LatestJsonPath"
 
 Write-Output "Release: $Output"
 Write-Output "Verified: --diagnose (exit 0); $($Files.Count) portable files"

@@ -145,7 +145,7 @@ fn embed_windows_icon(manifest_dir: &Path, out_dir: &Path) {
 
     let res_path = out_dir.join("pcc_icon.res");
     fs::write(&res_path, &res).expect("write pcc_icon.res");
-    println!("cargo:rustc-link-arg-bin=pccv1={}", res_path.display());
+    println!("cargo:rustc-link-arg-bin=PCC={}", res_path.display());
 }
 
 fn main() {

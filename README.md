@@ -4,7 +4,7 @@ Windows 10/11 x64 上的 Rust 键鼠映射工具，通过 USB、ADB 和 scrcpy �
 
 ## 使用
 
-发布包解压后运行 `pccv1.exe`，保留同目录的 `tools/` 和 `profiles/`。
+便携压缩包解压后运行 `PCC.exe`，保留同目录的 `tools/` 和 `profiles/`；单文件版（`pcc-<version>-windows-x86_64.exe`）可直接运行。
 
 1. 手机开启 USB 调试，连接 USB 数据线，并允许电脑调试。
 2. 选择设备、连接并启动镜像，按游戏布局编辑键位。
@@ -30,7 +30,7 @@ cargo test --release --locked
 ./build_rust.ps1
 ```
 
-仅诊断设备与工具：`./run.bat --diagnose`。发布文件输出到 `dist/pccv1.1.1/`，构建缓存保存在 `.build/rust-target/`。
+仅诊断设备与工具：`./run.bat --diagnose`。发布产物按 `<slug>-<version>-<os>-<arch>[-<variant>].<ext>` 规范输出到 `dist/`（含单文件版 `pcc-<version>-windows-x86_64.exe`、便携包 `pcc-<version>-windows-x86_64.zip`、安装器 `pcc-<version>-windows-x86_64-setup.exe`、`latest.json` 和 `SHA256SUMS.txt`），构建缓存保存在 `.build/rust-target/`。
 
 ## 项目结构
 

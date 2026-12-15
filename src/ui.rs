@@ -1240,8 +1240,10 @@ impl App {
                             .size(15.5)
                             .strong(),
                     );
-                    let can_self_update =
-                        self.packaged && (IS_STANDALONE || self.app_dir.join("pccv1.exe").is_file());
+                    let can_self_update = self.packaged
+                        && (IS_STANDALONE
+                            || self.app_dir.join("PCC.exe").is_file()
+                            || self.app_dir.join("pccv1.exe").is_file());
                     let mode_txt = if can_self_update && IS_STANDALONE {
                         "单文件版（校验后自动替换并重新打开）"
                     } else if can_self_update {
@@ -1328,7 +1330,9 @@ impl App {
                         let btn_text = if self.update_installing {
                             "正在更新…"
                         } else if self.packaged
-                            && (IS_STANDALONE || self.app_dir.join("pccv1.exe").is_file())
+                            && (IS_STANDALONE
+                                || self.app_dir.join("PCC.exe").is_file()
+                                || self.app_dir.join("pccv1.exe").is_file())
                         {
                             "下载并自动更新"
                         } else {

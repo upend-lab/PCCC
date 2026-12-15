@@ -152,7 +152,7 @@ fn panel_monitor(input:Arc<Mutex<InputState>>,hooks:Arc<HookManager>,stop:Arc<At
         let full_height=height.round() as u32;
         let header_height=crate::panel::header_height(width.round() as u32,full_height);
         let frame=match crate::screen_capture::capture([x+left.round() as i32,y+top.round() as i32,width.round() as i32,header_height as i32]){
-            Ok(frame)=>{reported=false;frame},Err(error)=>{if !reported{log(format!("界面识别暂不可用：{error}；Alt 仍可手动切换"));reported=true;}continue}
+            Ok(frame)=>{reported=false;frame},Err(error)=>{if !reported{log(format!("界面识别暂不可用：{error}；仍可使用手指模式切换键"));reported=true;}continue}
         };
         let detection=crate::panel::detect_header(&frame,full_height);
         // Never publish results from a moved, resized, unfocused or replaced preview.

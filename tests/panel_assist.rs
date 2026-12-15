@@ -224,6 +224,119 @@ impl Drop for Harness {
 }
 
 #[test]
+fn migrated_hotkeys_roundtrip_and_alt_works_with_movement() {
+    let mut h = Harness::new();
+    let old = h.input.mapping.profile.clone();
+    assert_eq!(old.primary, "ALT");
+    assert_eq!(old.toggle, "F5");
+    assert!(pccv1::editor_model::new_binding(&old, "LALT", "tap", None).is_err());
+    let rebound = old.with_value(|v| {
+        v["hotkeys"] = json!({"finger_primary":"F5", "finger_toggle":""});
+        v["bindings"]["W"] = json!({"kind":"joystick","x":0.2,"y":0.7,"to_x":0.2,"to_y":0.5});
+    }).unwrap();
+    let edited = pccv1::editor_model::new_binding(&rebound, "alt", "hold", None).unwrap();
+    let tmp = tempfile::tempdir().unwrap();
+    let path = tmp.path().join("keys.json");
+    pccv1::storage::save_profile(&path, &edited, None).unwrap();
+    let loaded = Profile::load(&path).unwrap();
+    assert_eq!(loaded.primary, "F5");
+    assert_eq!(loaded.toggle, "");
+    h.input.set_profile(loaded).unwrap();
+    h.input.start().unwrap();
+    assert!(h.key(0xa4, true, 0.01));
+    assert!(h.key(0xa4, true, 0.02));
+    assert!(h.key(0xa5, true, 0.03));
+    assert_eq!(h.downs().len(), 1);
+    assert!(h.key(0x57, true, 0.04));
+    assert!(h.input.mapping.pressed.contains("W"));
+    assert!(h.input.panel_sample(h.context).is_some());
+    assert!(h.key(0xa4, false, 0.05));
+    assert!(h.input.mapping.pressed.contains("ALT"));
+    assert!(h.key(0xa5, false, 0.06));
+    assert!(!h.input.mapping.pressed.contains("ALT"));
+    assert!(h.key(0x57, false, 0.07));
+    assert!(!h.input.finger);
+    assert!(h.input.mapping.touches.is_empty());
+    assert!(h.key(0x74, true, 0.08));
+    assert!(h.key(0x74, true, 0.09));
+    assert!(h.key(0x74, false, 0.10));
+    assert!(h.input.finger);
+    h.input.set_profile(old).unwrap();
+    h.input.start().unwrap();
+    h.key(0xa5, true, 0.11);
+    h.key(0xa5, false, 0.12);
+    assert!(!h.input.finger);
+}
+
+#[test]
+fn side_specific_alt_and_emergency_stop_can_coexist() {
+    let mut h = Harness::new();
+    h.input.mapping.profile = h.input.mapping.profile.with_value(|v| {
+        v["hotkeys"] = json!({"finger_primary":"RALT", "finger_toggle":"K"});
+        v["bindings"]["LALT"] = json!({"kind":"tap", "x":0.4, "y":0.6});
+    }).unwrap();
+    assert!(h.key(0xa4, true, 0.01));
+    assert!(h.key(0xa4, false, 0.02));
+    assert_eq!(h.downs(), vec![[0.4, 0.6]]);
+    assert!(!h.input.finger);
+    h.key(0xa5, true, 0.03);
+    h.key(0xa5, false, 0.04);
+    assert!(h.input.finger);
+    assert!(h.key(0x4b, true, 0.05));
+    assert!(h.key(0x4b, false, 0.06));
+    assert!(!h.input.finger);
+    assert!(!h.key(0x74, true, 0.07));
+    assert!(!h.key(0x74, false, 0.08));
+    assert!(h.key(0xa4, true, 0.09));
+    h.key(0xa2, true, 0.10);
+    assert!(h.input.keyboard(0x51, true, h.context, 0.11).unwrap().panic);
+    assert!(!h.input.capturing && h.input.mapping.touches.is_empty());
+}
+
+#[test]
+fn unbound_alt_preserves_system_chords_and_custom_key_works_inside_panel() {
+    let mut h = Harness::new();
+    h.input.mapping.profile = h.input.mapping.profile.with_value(|v| {
+        v["hotkeys"] = json!({"finger_primary":"K", "finger_toggle":""});
+    }).unwrap();
+    for key in [0x12, 0xa4, 0xa5] {
+        assert!(!h.key(key, true, 0.01));
+        assert!(!h.key(0x09, true, 0.02));
+        assert!(!h.key(0x09, false, 0.03));
+        assert!(!h.key(key, false, 0.04));
+        assert!(!h.input.finger);
+    }
+    assert!(h.downs().is_empty());
+    h.open();
+    assert!(h.key(0x4b, true, 0.2));
+    assert!(h.key(0x4b, false, 0.21));
+    h.observe(backpack(), 0.22);
+    assert!(!h.input.finger);
+}
+
+#[test]
+fn finger_keys_reject_conflicting_actions_and_reserved_keys() {
+    let p = Profile::compile(serde_json::from_str(pccv1::profile::DEFAULT_PROFILE_JSON).unwrap()).unwrap();
+    for key in ["W", "TAB", "M", "F6", "CTRL", "F12", "MOUSE_LEFT", "F5", ""] {
+        assert!(p.with_value(|v| v["hotkeys"]["finger_primary"] = key.into()).is_err(), "{key}");
+    }
+    assert!(p.with_value(|v| v["hotkeys"]["finger_toggle"] = "RALT".into()).is_err());
+    assert!(p.with_value(|v| {
+        v["hotkeys"]["finger_primary"] = "K".into();
+        v["panel_assist"] = json!({"map_key":"K"});
+    }).is_err());
+    assert!(p.with_value(|v| {
+        v["hotkeys"]["finger_primary"] = "K".into();
+        v["moba"] = json!({"enabled":true,"stop_key":"K"});
+    }).is_err());
+    let mut v = p.value.clone();
+    v["hotkeys"] = json!({"finger_primary":"F5"});
+    v["bindings"]["ALT"] = json!({"kind":"tap","x":0.1,"y":0.2});
+    let bound = Profile::compile(v).unwrap();
+    assert!(pccv1::editor_model::new_binding(&bound, "LALT", "tap", None).is_err());
+}
+
+#[test]
 fn esc_closes_once_and_waits_for_visual_confirmation() {
     let mut h = Harness::new();
     h.input

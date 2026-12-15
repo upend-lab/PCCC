@@ -135,6 +135,7 @@
     }
   },
   "hotkeys": {
+    "finger_primary": "ALT",
     "finger_toggle": "F5"
   },
   "touch_motion": {

@@ -5,6 +5,7 @@
     [switch]$RequireInstaller,
     [switch]$NoZip,
     [switch]$RefreshProfiles,
+    [switch]$SkipUserData,
     [string]$TargetDir = '.build/rust-target',
     [string]$Version = ''
 )
@@ -115,7 +116,7 @@ foreach ($Profile in Get-ChildItem -LiteralPath (Join-Path $ProjectRoot 'profile
     Add-ReleaseFile $Profile.FullName "profiles/$($Profile.Name)" -Preserve:(-not $RefreshProfiles)
 }
 $UserProfiles = Join-Path $ProjectRoot 'user-data/profiles'
-if (Test-Path -LiteralPath $UserProfiles) {
+if (-not $SkipUserData -and (Test-Path -LiteralPath $UserProfiles)) {
     foreach ($Profile in Get-ChildItem -LiteralPath $UserProfiles -Filter '*.json' -File) {
         if ($Profile.Name -notlike '*.before-*') {
             Add-ReleaseFile $Profile.FullName "user-data/profiles/$($Profile.Name)" -Preserve:(-not $RefreshProfiles)
@@ -123,7 +124,7 @@ if (Test-Path -LiteralPath $UserProfiles) {
     }
 }
 $Settings = Join-Path $ProjectRoot 'user-data/settings.json'
-if (Test-Path -LiteralPath $Settings) {
+if (-not $SkipUserData -and (Test-Path -LiteralPath $Settings)) {
     $ReleaseSettings = Get-Content -LiteralPath $Settings -Raw | ConvertFrom-Json
     $ReleaseSettings.PSObject.Properties.Remove('serial')
     $ReleaseSettingsPath = Join-Path $BuildRoot 'rust-release-settings.json'
@@ -159,12 +160,13 @@ $ReleaseName · PCC 键鼠控制台（Rust $Version）
 Esc 点击当前已识别界面的 ×，画面确认关闭后退出手指模式、恢复视角控制。
 背包或地图打开时，M / Tab / Esc 都可关闭当前界面。
 开启动画期间提前按 Esc 也会记录关闭动作，识别到 × 后执行一次。
-Alt 可在界面内手动切换；关闭失败时保持当前模式，松开 Esc 后可重试。
+手指模式默认单按 Alt 或 F5 切换。可在「按键编辑器 → 按键 → 手指模式切换键」设置主键和备用键。
+要把 Alt 用作普通按键，可将主键改成 F5，然后点「＋ 按键」选择 ALT、LALT 或 RALT，设置动作和位置后点「保存到配置」。
 自动识别开关位于按键编辑器。仅在镜像前台且已开始捕获时生效。
 
 tools：ADB、scrcpy 3.3.3、服务端和配套 DLL。
 profiles：默认键位模板。
-user-data：打包时的初始键位和设置；首次启动自动迁移，已有用户配置不会被覆盖。
+已有用户配置会保留。若包内包含 user-data，首次启动时会迁移初始键位和设置。
 用户数据优先保存到 %LOCALAPPDATA%\pccv1，失败时依次尝试程序旁 user-data、%APPDATA%\pccv1。
 可通过 USBMAPPER_DATA_DIR 指定可写的数据目录。
 文件校验.json：发布文件的 SHA-256 校验值。

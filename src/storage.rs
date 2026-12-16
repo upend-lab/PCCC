@@ -54,6 +54,7 @@ pub fn prepare_data_dir(app:&Path,packaged:bool)->Result<PathBuf>{
     anyhow::bail!("应用数据目录写入失败。请将程序解压到可写目录，或设置 USBMAPPER_DATA_DIR。\n{}",failures.join("\n"))
 }
 pub fn seed_data(app:&Path,data:&Path)->Result<()> {
+    let migrate_finger_toggle=!data.join(".finger-toggle-migration-v1").exists();
     if absolute(&app.join("user-data"))?!=absolute(data)? {
         let settings=app.join("user-data/settings.json");
         if settings.is_file()&&!data.join("settings.json").exists(){fs::copy(settings,data.join("settings.json"))?;}
@@ -63,7 +64,7 @@ pub fn seed_data(app:&Path,data:&Path)->Result<()> {
                 let path=entry?.path();
                 if path.extension().is_some_and(|e|e.eq_ignore_ascii_case("json"))&&!path.file_name().unwrap_or_default().to_string_lossy().contains(".before-"){
                     let target=data.join("profiles").join(path.file_name().unwrap());
-                    if !target.exists(){fs::copy(path,target)?;}}
+                    if !target.exists(){fs::copy(&path,&target)?;}else if migrate_finger_toggle{migrate_missing_finger_toggle(&path,&target)?;}}
             }
         }
     }
@@ -96,7 +97,24 @@ pub fn seed_data(app:&Path,data:&Path)->Result<()> {
             }
         }
     }
+    if migrate_finger_toggle {
+        let source=app.join("profiles/default.json");
+        let target=dst.join("default.json");
+        if source.is_file()&&target.is_file(){migrate_missing_finger_toggle(&source,&target)?;}
+        fs::write(data.join(".finger-toggle-migration-v1"),b"done\n")?;
+    }
     Ok(())
+}
+
+fn migrate_missing_finger_toggle(source:&Path,target:&Path)->Result<()> {
+    let Ok(source)=Profile::load(source) else{return Ok(())};
+    let Some(key)=source.finger_toggle_key else{return Ok(())};
+    let Ok(current)=Profile::load(target) else{return Ok(())};
+    if current.finger_toggle_key.is_some(){return Ok(())}
+    let mut value=current.value.clone();
+    value["finger_toggle_key"]=json!(key);
+    let Ok(migrated)=Profile::compile(value) else{return Ok(())};
+    save_profile(target,&migrated,None)
 }
 
 #[derive(Clone,Debug)]

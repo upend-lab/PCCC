@@ -147,5 +147,6 @@
       "key": "F6",
       "scale": 0.4
     }
-  }
+  },
+  "finger_toggle_key": "ALT"
 }

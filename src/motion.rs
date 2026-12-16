@@ -24,6 +24,6 @@ pub struct SmoothJitter {radius:[f64;2],interval:f64,tau:f64,last:f64,filtered:[
 pub fn triangular(radius:f64)->f64 {let u=rand::random::<f64>(); if u<0.5 {radius*((2.*u).sqrt()-1.)}else{radius*(1.-(2.*(1.-u)).sqrt())}}
 impl SmoothJitter {
     pub fn new(x:f64,y:f64,amount:f64,hz:f64,now:f64)->Self {let mut result=Self{radius:[amount.min(x).min(1.-x),amount.min(y).min(1.-y)],interval:1./hz,tau:0.03_f64.max(0.45/hz),last:now,filtered:[0.;2],offset:[0.;2],target:[0.;2],remaining:0.};result.retarget();result}
-    fn retarget(&mut self) {self.target=self.radius.map(triangular);self.remaining=self.interval*(0.75+rand::random::<f64>()*0.5);}
+    fn retarget(&mut self) {self.target=self.radius.map(triangular);self.remaining=self.interval;}
     pub fn sample(&mut self,now:f64)->[f64;2] {if now<=self.last{return self.offset}let mut elapsed=(now-self.last).min(0.05);self.last=now;while elapsed>0. {let dt=elapsed.min(self.remaining);let a=dt/self.tau;let decay=(-a).exp();for i in 0..2 {let target=self.target[i];let filtered=self.filtered[i];self.filtered[i]=target+(filtered-target)*decay;self.offset[i]=target+((self.offset[i]-target)+(filtered-target)*a)*decay;}elapsed-=dt;self.remaining-=dt;if self.remaining<=1e-12{self.retarget();}}self.offset}
 }

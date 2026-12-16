@@ -163,7 +163,7 @@ impl InputState {
                     let dx = current[0] - previous[0];
                     let dy = current[1] - previous[1];
                     if dx != 0. || dy != 0. {
-                        self.mapping.move_radial_by(dx, dy)?;
+                        self.mapping.move_radial_by(dx, dy, now)?;
                         self.sync_radial_finger();
                     }
                 }
@@ -187,7 +187,7 @@ impl InputState {
     pub fn raw_mouse(&mut self, dx: i32, dy: i32, context: InputContext, now: f64) -> Result<()> {
         if !self.gate(context)? { return Ok(()); }
         if self.mapping.radial_selecting() {
-            self.mapping.move_radial_by_mouse(dx as f64, dy as f64)?;
+            self.mapping.move_radial_by_mouse(dx as f64, dy as f64, now)?;
             self.sync_radial_finger();
         } else if !self.mapping.has_radial() && (!self.finger && !self.mapping.profile.mouse.pointer_click && !self.mapping.profile.is_moba() && self.mapping.profile.mouse.look) {
             self.mapping.mouse(dx as f64, dy as f64, now)?;

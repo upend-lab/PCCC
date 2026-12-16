@@ -4,7 +4,7 @@
   "name": "暗区突围 / 横屏 FPS",
   "screen": {
     "orientation": "landscape",
-    "notes": "按 1826x849 截图量取。菜单/返回映射从 ESC 迁移至 F4：ESC 为系统保护键。跳跃键截图里未识别，SPACE 先用占位坐标，请用「拾取坐标」点一下游戏里的跳跃键替换。"
+    "notes": "按 1826x849 截图量取。所有按键均可在编辑器中重新捕获；跳跃键请用「拾取坐标」调整位置。"
   },
   "mouse": {
     "origin": [
@@ -62,9 +62,15 @@
       "y": 0.537
     },
     "MOUSE_4": {
-      "kind": "tap",
+      "kind": "hold",
+      "hold_mode": "radial",
       "x": 0.873,
-      "y": 0.352
+      "y": 0.352,
+      "radial": {
+        "delay_ms": 300,
+        "radius": 0.15,
+        "mouse_distance": 80
+      }
     },
     "SHIFT": {
       "kind": "hold",
@@ -115,11 +121,18 @@
       "kind": "tap",
       "x": 0.11441647261381149,
       "y": 0.20080570876598358
+    },
+    "MOUSE_5": {
+      "kind": "hold",
+      "hold_mode": "radial",
+      "x": 0.939,
+      "y": 0.46,
+      "radial": {
+        "delay_ms": 300,
+        "radius": 0.15,
+        "mouse_distance": 80
+      }
     }
-  },
-  "hotkeys": {
-    "finger_primary": "ALT",
-    "finger_toggle": "F5"
   },
   "joystick_options": {
     "opposite": "last",

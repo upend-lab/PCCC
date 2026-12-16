@@ -1,5 +1,5 @@
 //! Visual panel recognition runs outside the Windows input callbacks.
-use anyhow::{Result, ensure};
+use anyhow::Result;
 use image::{
     GrayImage, RgbImage,
     imageops::{self, FilterType},
@@ -11,36 +11,18 @@ use std::sync::OnceLock;
 #[serde(default, deny_unknown_fields)]
 pub struct PanelSettings {
     pub enabled: bool,
-    pub map_key: String,
-    pub backpack_key: String,
 }
 
 impl Default for PanelSettings {
     fn default() -> Self {
         Self {
-            enabled: true,
-            map_key: "M".into(),
-            backpack_key: "TAB".into(),
+            enabled: false,
         }
     }
 }
 
 impl PanelSettings {
-    pub fn validate(mut self, hotkeys: [&str; 2]) -> Result<Self> {
-        for key in [&mut self.map_key, &mut self.backpack_key] {
-            *key = crate::profile::normalize_key(key)?;
-            ensure!(
-                !crate::profile::RESERVED.contains(&key.as_str())
-                    && !key.starts_with("MOUSE_")
-                    && !crate::profile::conflicts(key, "ALT")
-                    && !hotkeys.iter().any(|hotkey| crate::profile::conflicts(key, hotkey)),
-                "界面切换键必须使用非保留键，且不能与手指模式切换键冲突"
-            );
-        }
-        ensure!(
-            !crate::profile::conflicts(&self.map_key, &self.backpack_key),
-            "地图与背包切换键不能相同"
-        );
+    pub fn validate(self) -> Result<Self> {
         Ok(self)
     }
 }

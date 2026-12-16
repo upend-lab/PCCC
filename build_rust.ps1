@@ -1,4 +1,4 @@
-﻿param(
+param(
     [switch]$SkipBuild,
     [switch]$SkipStandalone,
     [switch]$SkipInstaller,
@@ -171,17 +171,12 @@ $BaseName · PCC 键鼠控制台（Rust $Version）
 1. 手机开启 USB 调试，通过 USB 数据线连接电脑，在手机上允许调试。
 2. 在控制台中选择设备并连接，启动画面镜像。
 3. 编辑键位、检查坐标，然后开启键鼠捕获。
-4. 按 F12 或 Ctrl+Alt+Q 释放键鼠。
+4. 按 Ctrl+Alt+Q 释放键鼠。
 
-背包 / 地图：Tab 打开背包，M 打开地图，按下即进入手指模式，随后确认画面。
-默认方案已包含这两个点位；若游戏布局不同，可在按键编辑器中重新标定。
-地图目前共用背包截图的右上角 × 识别；地图关闭按钮外观不同时需要校准。
-Esc 点击当前已识别界面的 ×，画面确认关闭后退出手指模式、恢复视角控制。
-背包或地图打开时，M / Tab / Esc 都可关闭当前界面。
-开启动画期间提前按 Esc 也会记录关闭动作，识别到 × 后执行一次。
-手指模式默认单按 Alt 或 F5 切换。可在「按键编辑器 → 按键 → 手指模式切换键」设置主键和备用键。
-要把 Alt 用作普通按键，可将主键改成 F5，然后点「＋ 按键」选择 ALT、LALT 或 RALT，设置动作和位置后点「保存到配置」。
-自动识别开关位于按键编辑器。仅在镜像前台且已开始捕获时生效。
+全屏：镜像启动后，点击控制台主页的「全屏显示」；点击「退出全屏」恢复原窗口，无需重启镜像。
+自定义按键：所有动作均通过捕获设置，支持点击、长按、长按选药和摇杆，可捕获全部键盘按键。
+打药：短按绑定的打药键使用药品；长按显示系统鼠标，用左键选择药品，松开后恢复视角控制。
+摇杆：按住绑定键后移动鼠标控制方向，松开停止移动。
 
 tools：ADB、scrcpy 3.3.3、服务端和配套 DLL。
 profiles：默认键位模板。
@@ -224,16 +219,18 @@ if (-not $SkipStandalone) {
     try {
         $env:PCCV_APP_VERSION = $Version
         $env:RUSTFLAGS = if ([string]::IsNullOrWhiteSpace($OriginalRustFlags)) { '-C target-feature=+crt-static' } else { "$OriginalRustFlags -C target-feature=+crt-static" }
-        & $CargoPath clean -p pccv1 --release --target-dir $CargoTarget
+        # Standalone uses its own target dir so the portable build output is never overwritten.
+        $StandaloneTarget = Join-Path $BuildRoot 'rust-target-standalone'
+        & $CargoPath clean -p pccv1 --release --target-dir $StandaloneTarget
         if ($LASTEXITCODE -ne 0) { throw "Standalone clean failed: $LASTEXITCODE" }
-        & $CargoPath build --release --locked --features standalone --target-dir $CargoTarget
+        & $CargoPath build --release --locked --features standalone --target-dir $StandaloneTarget
         if ($LASTEXITCODE -ne 0) { throw "Standalone build failed: $LASTEXITCODE" }
     } finally {
         [Environment]::SetEnvironmentVariable('PCCV_APP_VERSION', $OriginalAppVersion, 'Process')
         [Environment]::SetEnvironmentVariable('RUSTFLAGS', $OriginalRustFlags, 'Process')
         Pop-Location
     }
-    $BuiltStandalone = Join-Path $CargoTarget 'release/PCC.exe'
+    $BuiltStandalone = Join-Path $StandaloneTarget 'release/PCC.exe'
     if (-not (Test-Path -LiteralPath $BuiltStandalone -PathType Leaf)) { throw "Missing standalone binary: $BuiltStandalone" }
     Copy-Item -LiteralPath $BuiltStandalone -Destination $StandaloneExe -Force
     $IsolatedDir = Join-Path $BuildRoot ('standalone-smoke/' + [guid]::NewGuid().ToString('N'))
@@ -330,3 +327,23 @@ Write-Output "Manifest: $LatestJsonPath"
 
 Write-Output "Release: $Output"
 Write-Output "Verified: --diagnose (exit 0); $($Files.Count) portable files"
+
+# Guard: refuse to ship a portable exe built from stale UI binaries.
+function Assert-FreshUi([string]$ExePath, [string]$Label) {
+    $bytes = [System.IO.File]::ReadAllBytes($ExePath)
+    foreach ($marker in @('实时帧率', 'Touch 发送', '刷新上限')) {
+        $needle = [System.Text.Encoding]::UTF8.GetBytes($marker)
+        $found = $false
+        for ($i = 0; $i -le ($bytes.Length - $needle.Length); $i++) {
+            $match = $true
+            for ($j = 0; $j -lt $needle.Length; $j++) {
+                if ($bytes[$i + $j] -ne $needle[$j]) { $match = $false; break }
+            }
+            if ($match) { $found = $true; break }
+        }
+        if (-not $found) { throw "$Label 缺少新版界面标记 $marker；构建可能复用了旧产物。" }
+    }
+    Write-Output "UI check: $Label 含新版界面标记。"
+}
+Assert-FreshUi (Join-Path $Output 'PCC.exe') 'Portable release'
+if (Test-Path -LiteralPath $StandaloneExe -PathType Leaf) { Assert-FreshUi $StandaloneExe 'Standalone EXE' }

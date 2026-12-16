@@ -1,37 +1,28 @@
 use anyhow::Result;
 use eframe::egui::{self,Color32,FontId,Pos2,Rect,Sense,Stroke,Vec2};
 use serde_json::{Value,json};
-use crate::{editor_model::{self,History},profile::{Profile,RESERVED,conflicts,normalize_key},storage::ProfileSession};
-const BLUE:Color32=Color32::from_rgb(50,100,239);const GREEN:Color32=Color32::from_rgb(20,133,104);const RED:Color32=Color32::from_rgb(214,79,95);const YELLOW:Color32=Color32::from_rgb(220,165,35);const PURPLE:Color32=Color32::from_rgb(138,92,246);const CYAN:Color32=Color32::from_rgb(14,165,233);
+use crate::{editor_model::{self,History},profile::{BindingKind,HoldMode,Profile,RadialSettings,normalize_key},storage::ProfileSession};
+const BLUE:Color32=Color32::from_rgb(50,100,239);const GREEN:Color32=Color32::from_rgb(20,133,104);const RED:Color32=Color32::from_rgb(214,79,95);const CYAN:Color32=Color32::from_rgb(14,165,233);const YELLOW:Color32=Color32::from_rgb(220,165,35);
 pub fn number(ui:&mut egui::Ui,label:&str,value:&mut Value,key:&str,default:f64,speed:f64)->bool{let mut n=value.get(key).and_then(Value::as_f64).unwrap_or(default);let changed=ui.horizontal(|ui|{ui.label(label);ui.add(egui::DragValue::new(&mut n).speed(speed).max_decimals(9)).changed()}).inner;if changed{value[key]=json!(n);}changed}
 pub fn boolean(ui:&mut egui::Ui,label:&str,value:&mut Value,key:&str,default:bool)->bool{let mut b=value.get(key).and_then(Value::as_bool).unwrap_or(default);let changed=ui.checkbox(&mut b,label).changed();if changed{value[key]=json!(b);}changed}
 pub fn text(ui:&mut egui::Ui,label:&str,value:&mut Value,key:&str,default:&str){let mut s=value.get(key).and_then(Value::as_str).unwrap_or(default).to_owned();ui.horizontal(|ui|{ui.label(label);if ui.text_edit_singleline(&mut s).changed(){value[key]=s.into();}});}
 fn choice(ui:&mut egui::Ui,label:&str,current:&mut String,items:&[(&str,&str)]){egui::ComboBox::from_label(label).selected_text(items.iter().find(|(k,_)|*k==current).map_or(current.as_str(),|(_,label)|label)).show_ui(ui,|ui|{for (key,label) in items{ui.selectable_value(current,(*key).into(),*label);}});}
-fn finger_key_choice(ui: &mut egui::Ui, current: &mut String, primary: Option<&str>) {
-    let backup = primary.is_some();
-    ui.label(if backup { "备用键" } else { "主键" });
-    egui::ComboBox::from_id_salt(("finger-key", backup))
-        .width(88.)
-        .selected_text(if current.is_empty() { "无" } else { current.as_str() })
-        .show_ui(ui, |ui| {
-            if backup {
-                ui.selectable_value(current, String::new(), "无");
-            }
-            // Offer the familiar defaults first, then all other supported keyboard keys.
-            let defaults = [0x12, 0x74];
-            for vk in defaults.into_iter().chain((0..=255).filter(|k| !defaults.contains(k))) {
-                let key = crate::input::vk_name(vk);
-                if key.starts_with("VK_") || RESERVED.contains(&key.as_str())
-                    || primary.is_some_and(|p| conflicts(p, &key)) {
-                    continue;
-                }
-                ui.selectable_value(current, key.clone(), key);
-            }
-        });
+const RADIAL_HINT: &str = "短按使用当前药品。长按显示鼠标，左键点击药品；松开原键退出手指模式并恢复视角。";
+
+fn radial_properties(ui: &mut egui::Ui, form: &mut Value) {
+    let mut settings: RadialSettings = serde_json::from_value(form["radial"].clone()).unwrap_or_default();
+    ui.small(RADIAL_HINT);
+    ui.horizontal(|ui| {
+        ui.label("长按进入手指模式");
+        ui.add(egui::DragValue::new(&mut settings.delay_ms).range(0.0..=2000.0).speed(5.).suffix(" ms"));
+    });
+    ui.small("调到与游戏弹出选药界面的时间一致。按下时立即触屏。");
+    form["radial"] = json!(settings);
 }
+
 #[derive(Clone)]
 enum Drag {Binding(String),Endpoint(String),Origin,Bounds(usize),NewBounds([f64;2]),MobaHero,MobaJoystick,MobaCancel}
-struct AddBinding {name:String,kind:String,direction:String,capturing:bool,armed:u64}
+struct AddBinding {name:String,kind:String,direction:String,capturing:bool,pressed:std::collections::BTreeSet<u32>,replace:Option<String>,finger_toggle:bool}
 pub struct EditorWindow {
     pub open:bool,pub session:ProfileSession,pub profile:Profile,pub status:String,
     texture:egui::TextureHandle,size:[u32;2],history:History,selected:Option<String>,tab:usize,form:Value,form_identity:String,
@@ -42,64 +33,33 @@ impl EditorWindow {
     fn commit(&mut self,result:Result<Profile>){match result{Ok(profile)=>{self.history.record(&self.profile,&profile);self.profile=profile;self.form_identity.clear();self.status="已修改，点击保存到配置后生效".into();},Err(error)=>self.status=format!("{error:#}")}}
     pub fn show(&mut self,ctx:&egui::Context,busy:bool)->Option<Profile>{let mut save=None;let title=format!("按键编辑器 · {}",self.profile.name());let id=egui::ViewportId::from_hash_of(("editor",self.session.sequence));ctx.show_viewport_immediate(id,egui::ViewportBuilder::default().with_title(title).with_inner_size([1200.,780.]).with_min_inner_size([760.,540.]),|ui,_|{if ui.input(|i|i.viewport().close_requested()){self.open=false;}save=self.contents(ui,busy);});save}
     pub fn contents(&mut self,ui:&mut egui::Ui,busy:bool)->Option<Profile>{let mut save=None;let ctx=ui.ctx().clone();
-        if ctx.input_mut(|i|i.consume_key(egui::Modifiers::CTRL,egui::Key::Z)){if let Some(profile)=self.history.undo(&self.profile){self.profile=profile;self.form_identity.clear();}}
-        if ctx.input_mut(|i|i.consume_key(egui::Modifiers::CTRL,egui::Key::Y)){if let Some(profile)=self.history.redo(&self.profile){self.profile=profile;self.form_identity.clear();}}
-        egui::Panel::top(("editor-toolbar",self.session.sequence)).show(ui,|ui|{ui.horizontal_wrapped(|ui|{ui.heading("按键编辑器");ui.label(format!("{} × {}",self.size[0],self.size[1]));if ui.button("＋ 按键").clicked(){self.add=Some(AddBinding{name:String::new(),kind:if self.profile.is_moba(){"skill"}else{"tap"}.into(),direction:String::new(),capturing:false,armed:0});}if ui.button("撤销 Ctrl+Z").clicked(){if let Some(p)=self.history.undo(&self.profile){self.profile=p;self.form_identity.clear();}}if ui.button("重做 Ctrl+Y").clicked(){if let Some(p)=self.history.redo(&self.profile){self.profile=p;self.form_identity.clear();}}if !self.profile.is_moba(){if ui.button("移动视角起点").clicked(){self.placement=1;self.status="点击截图放置视角起点".into();}if ui.button("绘制视角范围").clicked(){self.placement=2;self.status="在截图上拖动绘制视角范围".into();}if ui.button("取消放置").clicked(){self.placement=0;}}ui.add(egui::Slider::new(&mut self.zoom,0.5..=3.).text("缩放"));});});
+        if self.add.as_ref().is_none_or(|add|!add.capturing){if ctx.input_mut(|i|i.consume_key(egui::Modifiers::CTRL,egui::Key::Z)){if let Some(profile)=self.history.undo(&self.profile){self.profile=profile;self.form_identity.clear();}}if ctx.input_mut(|i|i.consume_key(egui::Modifiers::CTRL,egui::Key::Y)){if let Some(profile)=self.history.redo(&self.profile){self.profile=profile;self.form_identity.clear();}}}
+        egui::Panel::top(("editor-toolbar",self.session.sequence)).show(ui,|ui|{ui.horizontal_wrapped(|ui|{ui.heading("按键编辑器");ui.label(format!("{} × {}",self.size[0],self.size[1]));if ui.button("＋ 按键").clicked(){self.add=Some(AddBinding{name:String::new(),kind:"tap".into(),direction:String::new(),capturing:false,pressed:Default::default(),replace:None,finger_toggle:false});}if ui.button("撤销 Ctrl+Z").clicked(){if let Some(p)=self.history.undo(&self.profile){self.profile=p;self.form_identity.clear();}}if ui.button("重做 Ctrl+Y").clicked(){if let Some(p)=self.history.redo(&self.profile){self.profile=p;self.form_identity.clear();}}if !self.profile.is_moba(){if ui.button("移动视角起点").clicked(){self.placement=1;self.status="点击截图放置视角起点".into();}if ui.button("绘制视角范围").clicked(){self.placement=2;self.status="在截图上拖动绘制视角范围".into();}if ui.button("取消放置").clicked(){self.placement=0;}}ui.add(egui::Slider::new(&mut self.zoom,0.5..=3.).text("缩放"));});});
         egui::Panel::bottom(("editor-bottom",self.session.sequence)).show(ui,|ui|{ui.horizontal_wrapped(|ui|{ui.label(&self.status);ui.with_layout(egui::Layout::right_to_left(egui::Align::Center),|ui|{if ui.add_enabled(!busy,egui::Button::new("保存到配置").fill(BLUE)).clicked(){save=Some(self.profile.clone());}if ui.button("取消").clicked(){self.open=false;}});});});
         egui::Panel::right(("editor-properties",self.session.sequence)).resizable(true).default_size(310.).show(ui,|ui|{egui::ScrollArea::vertical().show(ui,|ui|self.properties(ui));});
         egui::CentralPanel::default().show(ui,|ui|{egui::ScrollArea::both().show(ui,|ui|self.canvas(ui));});
         self.add_dialog(&ctx);save
     }
-    fn finger_keys(&mut self, ui: &mut egui::Ui) {
-        let mut primary = self.profile.primary.clone();
-        let mut backup = self.profile.toggle.clone();
-        ui.strong("手指模式切换键");
-        ui.horizontal_wrapped(|ui| {
-            finger_key_choice(ui, &mut primary, None);
-            if conflicts(&primary, &backup) {
-                backup.clear();
-            }
-            finger_key_choice(ui, &mut backup, Some(&primary));
-        });
-        if primary != self.profile.primary || backup != self.profile.toggle {
-            let result = self.profile.with_value(|v| {
-                v["hotkeys"]["finger_primary"] = primary.into();
-                v["hotkeys"]["finger_toggle"] = backup.into();
-            });
-            // Changing hotkeys leaves unapplied edits to the selected binding intact.
-            let identity = self.form_identity.clone();
-            self.commit(result);
-            self.form_identity = identity;
-        }
-        if [&self.profile.primary, &self.profile.toggle].iter().any(|key| conflicts(key, "ALT")) {
-            ui.small("要将 Alt 用作普通按键，请先将切换键改为其他键。");
-        }
-        ui.separator();
-    }
-    fn properties(&mut self,ui:&mut egui::Ui){ui.horizontal(|ui|{for (i,label) in ["按键","摇杆","视角","MOBA"].iter().enumerate(){if ui.selectable_label(self.tab==i,*label).clicked(){self.tab=i;self.form_identity.clear();}}});ui.separator();
-        let identity=format!("{}:{}",self.tab,self.selected.as_deref().unwrap_or(""));if self.form_identity!=identity{self.form=match self.tab{0=>self.selected.as_ref().map(|k|self.profile.value["bindings"][k].clone()).unwrap_or(json!({})),1=>{let [x,y,rx,ry]=editor_model::joystick_geometry(&self.profile).unwrap_or([0.5,0.5,0.1,0.1]);json!({"x":x,"y":y,"radius_x":rx,"radius_y":ry,"options":self.profile.value["joystick_options"].clone()})},2=>self.profile.value["mouse"].clone(),_=>serde_json::to_value(self.profile.moba.clone().unwrap_or_default()).unwrap_or(json!({}))};self.form_identity=identity;}
-        if self.tab == 0 { self.finger_keys(ui); }
-        if !self.profile.is_moba() {
-            let mut enabled=self.profile.panels.enabled;
-            if ui.checkbox(&mut enabled,"背包 / 地图自动手指模式").changed(){let mut panels=self.profile.panels.clone();panels.enabled=enabled;self.commit(self.profile.with_value(|v|v["panel_assist"]=serde_json::to_value(panels).unwrap()));}
-            ui.small("Tab / M 按下即进入手指模式；打开失败会回退。Esc 关闭，界面消失后恢复视角控制。");
-            for (key,label) in [(self.profile.panels.map_key.clone(),"设置地图按钮"),(self.profile.panels.backpack_key.clone(),"设置背包按钮")]{if ui.button(format!("{label} · {key}")).clicked(){self.placement=3;self.selected=Some(key);self.status="点击截图中的游戏按钮，然后保存到配置".into();}}
-        }
+    fn properties(&mut self,ui:&mut egui::Ui){ui.horizontal(|ui|{for (i,label) in ["按键","摇杆","视角","MOBA","模式键"].iter().enumerate(){if ui.selectable_label(self.tab==i,*label).clicked(){self.tab=i;self.form_identity.clear();}}});ui.separator();
+        let identity=format!("{}:{}",self.tab,self.selected.as_deref().unwrap_or(""));if self.form_identity!=identity{self.form=match self.tab{0=>self.selected.as_ref().map(|k|self.profile.value["bindings"][k].clone()).unwrap_or(json!({})),1=>{let [x,y,rx,ry]=editor_model::joystick_geometry(&self.profile).unwrap_or([0.5,0.5,0.1,0.1]);json!({"x":x,"y":y,"radius_x":rx,"radius_y":ry,"options":self.profile.value["joystick_options"].clone()})},2=>self.profile.value["mouse"].clone(),3=>serde_json::to_value(self.profile.moba.clone().unwrap_or_default()).unwrap_or(json!({})),_=>json!({"finger_toggle_key":self.profile.finger_toggle_key})};self.form_identity=identity;}
+        if self.tab == 0 { ui.small("捕获按键后选择它的功能：点击、长按、打药轮盘或摇杆。");ui.separator(); }
         match self.tab {
             0=>{let Some(key)=self.selected.clone()else{ui.label("在截图上点击一个按键，或添加新按键。");return};if !self.profile.bindings.contains_key(&key){if self.placement==3{ui.label("点击截图中的游戏按钮放置此按键。");}else{self.selected=None;}return}ui.heading(&key);let kind=self.profile.bindings[&key].kind.clone();
+                if ui.button("重新捕获按键").clicked(){let kind=if kind=="joystick"{"joystick".into()}else if self.profile.bindings[&key].hold_mode==HoldMode::Radial{"hold_radial".into()}else{kind.clone()};let direction=editor_model::joystick_keys(&self.profile).iter().find_map(|candidate|{if candidate!=&key{return None}let b=&self.profile.bindings[candidate];let dx=b.to_x-b.x;let dy=b.to_y-b.y;Some(if dy<0.{"up"}else if dx<0.{"left"}else if dy>0.{"down"}else{"right"}.into())}).unwrap_or_default();let mut pressed=Default::default();crate::win_input::prime_capture(&mut pressed);self.add=Some(AddBinding{name:key.clone(),kind,direction,capturing:true,pressed,replace:Some(key.clone()),finger_toggle:false});}
                 if kind=="joystick"{ui.label("摇杆方向端点");let b=&self.profile.bindings[&key];number(ui,"端点 X",&mut self.form,"to_x",b.to_x,0.001);number(ui,"端点 Y",&mut self.form,"to_y",b.to_y,0.001);let mut name=self.form["new_name"].as_str().unwrap_or(&key).to_owned();ui.horizontal(|ui|{ui.label("重绑按键");if ui.text_edit_singleline(&mut name).changed(){self.form["new_name"]=name.clone().into();}});let mut direction=self.form["direction"].as_str().unwrap_or("").to_owned();choice(ui,"方向",&mut direction,&[("","保留当前端点"),("up","上"),("left","左"),("down","下"),("right","右")]);self.form["direction"]=direction.clone().into();
                     if ui.button("应用方向 / 绑定").clicked(){let result=if direction.is_empty(){let mut profile=self.profile.value.clone();profile["bindings"][&key]["to_x"]=self.form["to_x"].clone();profile["bindings"][&key]["to_y"]=self.form["to_y"].clone();Profile::compile(profile).and_then(|p|editor_model::with_direction(&p,&key,None,&name))}else{editor_model::with_direction(&self.profile,&key,Some(&direction),&name)};if result.is_ok(){self.selected=Some(name);}self.commit(result);}
-                }else{let mut kind=self.form["kind"].as_str().unwrap_or("tap").to_owned();choice(ui,"操作类型",&mut kind,&[("tap","点击"),("hold","按住"),("skill","指向技能 (MOBA)")]);self.form["kind"]=kind.clone().into();number(ui,"横坐标 X",&mut self.form,"x",0.5,0.001);number(ui,"纵坐标 Y",&mut self.form,"y",0.5,0.001);
-                    if kind=="skill"{
-                        number(ui,"轮盘半径",&mut self.form,"skill_radius",0.15,0.005);
-                        number(ui,"射程映射",&mut self.form,"skill_range",0.45,0.01);
-                        ui.small("射程映射 = 0 表示纯方向满拉（适合闪现 / 直线技能）；> 0 表示按鼠标距英雄距离控制落点。");
-                        boolean(ui,"按下瞬发（不勾则按住瞄准、松手释放）",&mut self.form,"quick_cast",false);
-                        number(ui,"瞬发拖拽 ms",&mut self.form,"drag_ms",45.,1.);
-                    }else{
+                }else{let mut selected=if self.form["kind"]=="hold"&&self.form["hold_mode"]=="radial"{BindingKind::HoldRadial}else{BindingKind::from_str(self.form["kind"].as_str().unwrap_or("tap")).unwrap_or_default()};ui.horizontal_wrapped(|ui|{ui.label("按键功能");for option in BindingKind::ALL.into_iter().filter(|k|*k!=BindingKind::Joystick){ui.selectable_value(&mut selected,option,option.label());}});let kind=if selected==BindingKind::HoldRadial{"hold"}else{selected.as_str()};self.form["kind"]=kind.into();self.form["hold_mode"]=if selected==BindingKind::HoldRadial{"radial".into()}else{"hold".into()};number(ui,"横坐标 X",&mut self.form,"x",0.5,0.001);number(ui,"纵坐标 Y",&mut self.form,"y",0.5,0.001);
+                    if selected==BindingKind::Hold{ui.small(HoldMode::Hold.hint());}
+                    if selected==BindingKind::HoldRadial {
+                        radial_properties(ui, &mut self.form);
+                    } else {
                         number(ui,"微动幅度",&mut self.form,"jitter",0.,0.0001);number(ui,"微动频率 Hz",&mut self.form,"jitter_hz",8.,0.1);number(ui,"点击持续 ms",&mut self.form,"tap_ms",self.profile.motion.tap_ms,1.);
                     }
-                    if ui.button("应用按键属性").clicked(){self.commit(self.profile.set_binding(&key,self.form.clone()));}}
+                    let mut binding = self.form.clone();
+                    if selected != BindingKind::HoldRadial { binding.as_object_mut().unwrap().remove("radial"); }
+                    if selected == BindingKind::Tap { binding.as_object_mut().unwrap().remove("hold_mode"); }
+                    if ui.button("应用按键属性").clicked() { self.commit(self.profile.set_binding(&key, binding)); }
+                }
                 if ui.button("删除按键 / 摇杆组").clicked(){let result=self.profile.remove_binding(&key);if result.is_ok(){self.selected=None;}self.commit(result);}
             }
             1=>{ui.heading("摇杆位置与行为");if editor_model::joystick_geometry(&self.profile).is_none(){ui.label("请先添加摇杆方向。");return}ui.checkbox(&mut self.pixels,"以截图像素显示坐标");for(key,label,factor)in[("x","中心 X",self.size[0]),("y","中心 Y",self.size[1]),("radius_x","水平半径",self.size[0]),("radius_y","垂直半径",self.size[1])]{let factor=if self.pixels{factor as f64}else{1.};let mut n=self.form[key].as_f64().unwrap_or(0.)*factor;ui.horizontal(|ui|{ui.label(label);if ui.add(egui::DragValue::new(&mut n).speed(if self.pixels{1.}else{0.001})).changed(){self.form[key]=(n/factor).into();}});}
@@ -110,7 +70,7 @@ impl EditorWindow {
                 if ui.button("和平精英奔跑摇杆预设").clicked(){self.commit(editor_model::peace_joystick(&self.profile));}
             }
             2=>{ui.heading("视角参数");for (field,label,count) in [("origin","落点",2),("bounds","范围 左/上/右/下",4)]{ui.label(label);ui.horizontal(|ui|{for i in 0..count{let mut n=self.form[field][i].as_f64().unwrap_or(0.);if ui.add(egui::DragValue::new(&mut n).speed(0.001).max_decimals(5)).changed(){self.form[field][i]=n.into();}}});}let sensitivity=self.profile.mouse.sensitivity;number(ui,"水平灵敏度",&mut self.form,"sensitivity_x",self.profile.mouse.sensitivity_x.unwrap_or(sensitivity),0.000001);number(ui,"垂直灵敏度",&mut self.form,"sensitivity_y",self.profile.mouse.sensitivity_y.unwrap_or(sensitivity),0.000001);number(ui,"边缘余量",&mut self.form,"edge_margin",0.,0.001);for (field,label,default)in[("look","鼠标控制视角",true),("look_lock","捕获并隐藏光标",true),("pointer_click","指针点击模式",false),("invert_x","水平反向",false),("invert_y","垂直反向",false)]{boolean(ui,label,&mut self.form,field,default);}if ui.button("应用视角属性").clicked(){self.commit(self.profile.with_value(|v|v["mouse"]=self.form.clone()));}}
-            _=>{
+            3=>{
                 ui.heading("LOL / MOBA 控制");
                 boolean(ui,"启用 LOL / MOBA 控制模式",&mut self.form,"enabled",false);
                 ui.small("右键按住/单点移动，S 停止移动，指向技能随鼠标方向瞄准，左键自由点击界面与小地图。可在截图直接拖动「英雄」「右键移动」「取消」标记。");
@@ -122,9 +82,25 @@ impl EditorWindow {
                 ui.small("设为 0 则仅按住右键移动；> 0 支持单点右键估算行走并自动停步。");
                 number(ui,"英雄脚下死区",&mut self.form,"deadzone",0.025,0.002);
                 text(ui,"停止移动键",&mut self.form,"stop_key","S");
-                boolean(ui,"右键取消正在瞄准的技能",&mut self.form,"right_click_cancel_skill",true);
                 boolean(ui,"限制光标在窗口内（保持可见）",&mut self.form,"clip_cursor",true);
                 if ui.button("应用 MOBA 属性").clicked(){self.commit(editor_model::with_moba(&self.profile,self.form.clone()));}
+            }
+            _=>{
+                ui.heading("自由触控开关键");
+                ui.small("捕获一个键盘键或鼠标按键，捕获运行时按它即可切换自由触控。此键不能同时分配给其他映射。");
+                let current=self.profile.finger_toggle_key.clone().unwrap_or_else(||"未设置".into());
+                let has_key=self.profile.finger_toggle_key.is_some();
+                ui.horizontal(|ui|{
+                    ui.label("当前开关键");
+                    ui.monospace(current);
+                    if ui.button("捕获开关键").clicked(){
+                        let mut pressed=Default::default();
+                        crate::win_input::prime_capture(&mut pressed);
+                        self.add=Some(AddBinding{name:String::new(),kind:String::new(),direction:String::new(),capturing:true,pressed,replace:None,finger_toggle:true});
+                    }
+                    if has_key&&ui.button("清除").clicked(){self.commit(editor_model::set_finger_toggle_key(&self.profile,None));}
+                });
+                ui.small("开关只在投屏窗口处于前台且键鼠捕获已开启时生效。");
             }
         }
         ui.separator();egui::CollapsingHeader::new("高级配置").show(ui,|ui|{if ui.button("读取当前配置文本").clicked(){self.raw_json=serde_json::to_string_pretty(&self.profile.value).unwrap_or_default();}ui.add(egui::TextEdit::multiline(&mut self.raw_json).desired_rows(10).desired_width(f32::INFINITY));if ui.button("应用配置文本").clicked(){self.commit(serde_json::from_str(&self.raw_json).map_err(anyhow::Error::from).and_then(Profile::compile));}});
@@ -149,8 +125,7 @@ impl EditorWindow {
             painter.text(cancel,egui::Align2::CENTER_CENTER,"取消",FontId::proportional(11.),Color32::WHITE);
         }
         if let Some([x,y,rx,ry])=editor_model::joystick_geometry(&self.profile){let center=to_screen([x,y]);let points=(0..=64).map(|i|{let a=i as f64*std::f64::consts::TAU/64.;to_screen([x+rx*a.cos(),y+ry*a.sin()])}).collect();painter.add(egui::Shape::line(points,Stroke::new(2.,GREEN)));painter.circle_filled(center,18.,GREEN);painter.text(center,egui::Align2::CENTER_CENTER,"WASD",FontId::proportional(12.),Color32::WHITE);}
-        let aspect=(self.size[0] as f64)/(self.size[1].max(1) as f64);
-        for (key,b) in &self.profile.bindings{let point=if b.kind=="joystick"{to_screen([b.to_x,b.to_y])}else{to_screen(b.position())};let color=match b.kind.as_str(){"joystick"=>GREEN,"hold"=>RED,"skill"=>PURPLE,_=>BLUE};if b.kind=="joystick"{painter.line_segment([to_screen(b.position()),point],Stroke::new(1.,color));}if b.kind=="skill"&&self.selected.as_ref()==Some(key){let sr_x=b.skill_radius/aspect;let sr_y=b.skill_radius;let ring=(0..=48).map(|i|{let a=i as f64*std::f64::consts::TAU/48.;to_screen([b.x+sr_x*a.cos(),b.y+sr_y*a.sin()])}).collect();painter.add(egui::Shape::line(ring,Stroke::new(1.5,PURPLE)));}let radius=if b.kind=="joystick"{12.}else{18.};painter.circle_filled(point,radius,color);if self.selected.as_ref()==Some(key){painter.circle_stroke(point,radius+3.,Stroke::new(2.,Color32::WHITE));}painter.text(point,egui::Align2::CENTER_CENTER,display_key(key),FontId::proportional(11.),Color32::WHITE);}
+        for (key,b) in &self.profile.bindings{let point=if b.kind=="joystick"{to_screen([b.to_x,b.to_y])}else{to_screen(b.position())};let color=if b.kind=="joystick"{GREEN}else if b.kind=="radial"{CYAN}else if b.kind=="hold"{if b.hold_mode==HoldMode::Radial{CYAN}else{RED}}else{BLUE};if b.kind=="joystick"{painter.line_segment([to_screen(b.position()),point],Stroke::new(1.,color));}let radius=if b.kind=="joystick"{12.}else{18.};painter.circle_filled(point,radius,color);if self.selected.as_ref()==Some(key){painter.circle_stroke(point,radius+3.,Stroke::new(2.,Color32::WHITE));}painter.text(point,egui::Align2::CENTER_CENTER,display_key(key),FontId::proportional(11.),Color32::WHITE);}
         if response.drag_started(){if let Some(pos)=response.interact_pointer_pos(){self.drag_before=Some(self.profile.clone());let point=normalized(pos);self.drag=if self.placement==2{Some(Drag::NewBounds(point))}else{self.hit(pos,rect)};if let Some(Drag::Binding(key)|Drag::Endpoint(key))=&self.drag{self.selected=Some(key.clone());self.tab=0;self.form_identity.clear();}else if matches!(&self.drag,Some(Drag::MobaHero|Drag::MobaJoystick|Drag::MobaCancel)){self.tab=3;self.form_identity.clear();}}}
         if response.dragged(){if let(Some(pos),Some(drag))=(response.interact_pointer_pos(),self.drag.clone()){let [x,y]=normalized(pos);let result=match drag{Drag::Binding(key)=>editor_model::move_binding(&self.profile,&key,x,y),Drag::Endpoint(key)=>self.profile.with_value(|v|{v["bindings"][&key]["to_x"]=x.into();v["bindings"][&key]["to_y"]=y.into();}),Drag::Origin=>editor_model::with_mouse_geometry(&self.profile,Some([x,y]),None),Drag::Bounds(index)=>{let mut b=self.profile.mouse.bounds;match index{0=>{b[0]=x;b[1]=y;},1=>{b[2]=x;b[1]=y;},2=>{b[2]=x;b[3]=y;},_=>{b[0]=x;b[3]=y;}}editor_model::with_mouse_geometry(&self.profile,None,Some(b))},Drag::NewBounds([sx,sy])=>editor_model::with_mouse_geometry(&self.profile,None,Some([sx.min(x),sy.min(y),sx.max(x),sy.max(y)])),Drag::MobaHero=>editor_model::move_moba_point(&self.profile,"hero_center",x,y),Drag::MobaJoystick=>editor_model::move_moba_point(&self.profile,"joystick_center",x,y),Drag::MobaCancel=>editor_model::move_moba_point(&self.profile,"cancel_point",x,y)};if let Ok(profile)=result{self.profile=profile;self.form_identity.clear();}}}
         if response.drag_stopped(){if let Some(before)=self.drag_before.take(){self.history.record(&before,&self.profile);}self.drag=None;self.placement=0;self.status="位置已更新，保存后生效".into();}
@@ -158,9 +133,11 @@ impl EditorWindow {
         if response.secondary_clicked(){if let Some(pos)=response.interact_pointer_pos(){if let Some(Drag::Binding(key)|Drag::Endpoint(key))=self.hit(pos,rect){self.commit(self.profile.remove_binding(&key));self.selected=None;}}}
     }
     fn hit(&self,pos:Pos2,rect:Rect)->Option<Drag>{let at=|x:f64,y:f64|Pos2::new(rect.left()+x as f32*rect.width(),rect.top()+y as f32*rect.height());for(key,b)in self.profile.bindings.iter().rev(){if b.kind=="joystick"{if pos.distance(at(b.to_x,b.to_y))<17.{return Some(Drag::Endpoint(key.clone()))}}else if pos.distance(at(b.x,b.y))<23.{return Some(Drag::Binding(key.clone()))}}if let Some([x,y,_,_])=editor_model::joystick_geometry(&self.profile){if pos.distance(at(x,y))<24.{return Some(Drag::Binding(editor_model::joystick_keys(&self.profile)[0].clone()))}}if self.profile.is_moba(){if let Some(moba)=&self.profile.moba{if pos.distance(at(moba.hero_center[0],moba.hero_center[1]))<22.{return Some(Drag::MobaHero)}if pos.distance(at(moba.joystick_center[0],moba.joystick_center[1]))<26.{return Some(Drag::MobaJoystick)}if pos.distance(at(moba.cancel_point[0],moba.cancel_point[1]))<22.{return Some(Drag::MobaCancel)}}return None}let m=&self.profile.mouse;if pos.distance(at(m.origin[0],m.origin[1]))<20.{return Some(Drag::Origin)}for (i,[x,y]) in [[m.bounds[0],m.bounds[1]],[m.bounds[2],m.bounds[1]],[m.bounds[2],m.bounds[3]],[m.bounds[0],m.bounds[3]]].into_iter().enumerate(){if pos.distance(at(x,y))<12.{return Some(Drag::Bounds(i))}}None}
-    fn add_dialog(&mut self,ctx:&egui::Context){let Some(add)=&mut self.add else{return};let mut open=true;let mut submit=false;egui::Window::new("添加按键").id(egui::Id::unique(("add",self.session.sequence))).open(&mut open).collapsible(false).resizable(false).show(ctx,|ui|{ui.label("输入键名，或捕获真实按键。鼠标侧键也可直接选择。");ui.text_edit_singleline(&mut add.name);if ui.button(if add.capturing{"正在捕获…"}else{"捕获按键"}).clicked(){add.capturing=true;add.armed=ctx.cumulative_frame_nr();}if add.capturing&&ctx.cumulative_frame_nr()>add.armed+1{for event in ui.input(|i|i.events.clone()){let name=match event{egui::Event::Key{key,pressed:true,..}=>Some(egui_key(key)),egui::Event::ModifiersChanged(m)if m.alt=>Some("ALT".into()),egui::Event::ModifiersChanged(m)if m.shift=>Some("SHIFT".into()),egui::Event::PointerButton{button,pressed:true,..}=>Some(match button{egui::PointerButton::Primary=>"MOUSE_LEFT",egui::PointerButton::Secondary=>"MOUSE_RIGHT",egui::PointerButton::Middle=>"MOUSE_MIDDLE",egui::PointerButton::Extra1=>"MOUSE_4",egui::PointerButton::Extra2=>"MOUSE_5"}.into()),_=>None};if let Some(name)=name{if normalize_key(&name).is_ok(){add.name=name;add.capturing=false;break}}}}
-            ui.horizontal_wrapped(|ui|{for key in ["MOUSE_LEFT","MOUSE_RIGHT","MOUSE_MIDDLE","MOUSE_4","MOUSE_5","MOUSE_WHEEL_UP","MOUSE_WHEEL_DOWN","SHIFT","LSHIFT","RSHIFT","ALT","LALT","RALT"]{if ui.small_button(key).clicked(){add.name=key.into();add.capturing=false;}}});choice(ui,"类型",&mut add.kind,&[("tap","点击"),("hold","按住"),("skill","指向技能 (MOBA)"),("joystick","摇杆方向")]);if add.kind=="joystick"{choice(ui,"方向",&mut add.direction,&[("","请选择方向"),("up","上"),("left","左"),("down","下"),("right","右")]);}if ui.button("添加").clicked(){submit=true;}});
-        if submit{let add=self.add.as_ref().unwrap();let result=editor_model::new_binding(&self.profile,&add.name,&add.kind,(!add.direction.is_empty()).then_some(add.direction.as_str()));if result.is_ok(){self.selected=normalize_key(&add.name).ok();self.add=None;}self.commit(result);}else if !open{self.add=None;}
+    fn add_dialog(&mut self,ctx:&egui::Context){let Some(add)=&mut self.add else{return};let mut open=true;let mut submit=false;let captured=if add.capturing{let mut captured=ctx.input_mut(|input|{let mut captured=None;input.events.retain(|event|{let name=match event{egui::Event::MouseWheel{delta,..}=>Some(if delta.x.abs()>delta.y.abs(){if delta.x>0.{"MOUSE_WHEEL_RIGHT"}else{"MOUSE_WHEEL_LEFT"}}else if delta.y>0.{"MOUSE_WHEEL_UP"}else{"MOUSE_WHEEL_DOWN"}.into()),_=>None};if let Some(name)=name{add.name=name;add.capturing=false;captured=Some(());return false}false});captured});if add.capturing{if let Some(name)=crate::win_input::capture_key(&mut add.pressed){add.name=name;add.capturing=false;captured=Some(());}}ctx.request_repaint_after(std::time::Duration::from_millis(16));captured}else{None};
+        let replacing=add.replace.is_some();
+        let finger_toggle=add.finger_toggle;
+        egui::Window::new(if finger_toggle{"设置自由触控开关键"}else if replacing{"重新捕获按键"}else{"添加按键"}).id(egui::Id::unique(("add",self.session.sequence))).open(&mut open).collapsible(false).resizable(false).show(ctx,|ui|{ui.label(if finger_toggle{"按下要用作自由触控开关的键盘键或鼠标按键。"}else{"先捕获任意键盘、鼠标或滚轮按键，再选择该按键的功能。"});if replacing{ui.small("重绑只替换按键，保留原操作类型、坐标和摇杆参数。");}ui.label(if captured.is_some(){format!("已捕获：{}",add.name)}else{format!("当前：{}",if add.name.is_empty(){"未捕获"}else{&add.name})});if ui.button(if add.capturing{"正在捕获… 请按任意键"}else{"捕获按键"}).clicked(){add.name.clear();crate::win_input::prime_capture(&mut add.pressed);add.capturing=true;}if !finger_toggle{let kinds=[("tap","点击"),("hold","长按"),("hold_radial","打药轮盘"),("joystick","摇杆")];if replacing{ui.add_enabled_ui(false,|ui|choice(ui,"功能",&mut add.kind,&kinds));}else{choice(ui,"功能",&mut add.kind,&kinds);}if add.kind=="hold_radial"{ui.small(HoldMode::Radial.hint());}if add.kind=="joystick"&&!replacing{choice(ui,"方向",&mut add.direction,&[("","请选择方向"),("up","上"),("left","左"),("down","下"),("right","右")]);}}if ui.add_enabled(!add.name.is_empty()&&!add.capturing,egui::Button::new(if finger_toggle{"设置开关键"}else if replacing{"应用重绑"}else{"添加"})).clicked(){submit=true;}});
+        if submit{let add=self.add.as_ref().unwrap();let result=if add.finger_toggle{editor_model::set_finger_toggle_key(&self.profile,Some(add.name.as_str()))}else if let Some(old)=&add.replace{editor_model::rebind_key(&self.profile,old,&add.name)}else{editor_model::new_binding(&self.profile,&add.name,&add.kind,(!add.direction.is_empty()).then_some(add.direction.as_str()))};if result.is_ok(){if add.finger_toggle{self.selected=None;self.tab=4;}else{self.selected=normalize_key(&add.name).ok();self.tab=0;}}self.commit(result);if self.status.starts_with("已修改"){self.add=None;}}else if !open{self.add=None;}
     }
 }
 fn display_key(key:&str)->String{match key{"MOUSE_LEFT"=>"左键".into(),"MOUSE_RIGHT"=>"右键".into(),"MOUSE_MIDDLE"=>"中键".into(),"MOUSE_4"=>"侧4".into(),"MOUSE_5"=>"侧5".into(),"MOUSE_WHEEL_UP"=>"滚↑".into(),"MOUSE_WHEEL_DOWN"=>"滚↓".into(),_=>key.to_owned()}}

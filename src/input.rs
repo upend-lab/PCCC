@@ -1,10 +1,9 @@
 use std::collections::BTreeSet;
 use anyhow::Result;
-use crate::{coordinate::CoordinateMapper,device::Logger,event::{Action,Event},mapping::MappingEngine,profile::Profile,scheduler::Scheduler};
+use crate::{coordinate::CoordinateMapper,device::Logger,event::Action,mapping::MappingEngine,profile::Profile,scheduler::Scheduler};
 use crate::panel::{Detection,PanelKind,PanelTracker,Transition};
 pub const ALT_KEYS:&[u32]=&[0x12,0xa4,0xa5];
-pub const PROTECTED:&[u32]=&[0x11,0x5b,0x5c,0x1b,0xa2,0xa3,0x2c,0x2d,0x2e,0x7b,0x5d];
-pub fn vk_name(vk:u32)->String{match vk{0x41..=0x5a|0x30..=0x39=>char::from_u32(vk).unwrap().to_string(),0x70..=0x87=>format!("F{}",vk-0x6f),0x08=>"BACKSPACE".into(),0x09=>"TAB".into(),0x0d=>"ENTER".into(),0x10=>"SHIFT".into(),0x11=>"CTRL".into(),0x12=>"ALT".into(),0x14=>"CAPSLOCK".into(),0x1b=>"ESC".into(),0x20=>"SPACE".into(),0x21=>"PAGEUP".into(),0x22=>"PAGEDOWN".into(),0x23=>"END".into(),0x24=>"HOME".into(),0x25=>"LEFT".into(),0x26=>"UP".into(),0x27=>"RIGHT".into(),0x28=>"DOWN".into(),0x2d=>"INSERT".into(),0x2e=>"DELETE".into(),0xa0=>"LSHIFT".into(),0xa1=>"RSHIFT".into(),0xa2=>"LCTRL".into(),0xa3=>"RCTRL".into(),0xa4=>"LALT".into(),0xa5=>"RALT".into(),_=>format!("VK_{vk:02X}")}}
+pub fn vk_name(vk:u32)->String{match vk{0x01=>"MOUSE_LEFT".into(),0x02=>"MOUSE_RIGHT".into(),0x04=>"MOUSE_MIDDLE".into(),0x05=>"MOUSE_4".into(),0x06=>"MOUSE_5".into(),0x41..=0x5a|0x30..=0x39=>char::from_u32(vk).unwrap().to_string(),0x70..=0x87=>format!("F{}",vk-0x6f),0x08=>"BACKSPACE".into(),0x09=>"TAB".into(),0x0d=>"ENTER".into(),0x10=>"SHIFT".into(),0x11=>"CTRL".into(),0x12=>"ALT".into(),0x13=>"PAUSE".into(),0x14=>"CAPSLOCK".into(),0x1b=>"ESCAPE".into(),0x20=>"SPACE".into(),0x21=>"PAGEUP".into(),0x22=>"PAGEDOWN".into(),0x23=>"END".into(),0x24=>"HOME".into(),0x25=>"LEFT".into(),0x26=>"UP".into(),0x27=>"RIGHT".into(),0x28=>"DOWN".into(),0x2c=>"PRINTSCREEN".into(),0x2d=>"INSERT".into(),0x2e=>"DELETE".into(),0x5b=>"LWIN".into(),0x5c=>"RWIN".into(),0x5d=>"APPS".into(),0x60..=0x69=>format!("NUMPAD{}",vk-0x60),0x6a=>"MULTIPLY".into(),0x6b=>"ADD".into(),0x6c=>"SEPARATOR".into(),0x6d=>"SUBTRACT".into(),0x6e=>"DECIMAL".into(),0x6f=>"DIVIDE".into(),0x90=>"NUMLOCK".into(),0x91=>"SCROLLLOCK".into(),0xa0=>"LSHIFT".into(),0xa1=>"RSHIFT".into(),0xa2=>"LCTRL".into(),0xa3=>"RCTRL".into(),0xa4=>"LALT".into(),0xa5=>"RALT".into(),0xba=>"OEM_1".into(),0xbb=>"OEM_PLUS".into(),0xbc=>"OEM_COMMA".into(),0xbd=>"OEM_MINUS".into(),0xbe=>"OEM_PERIOD".into(),0xbf=>"OEM_2".into(),0xc0=>"OEM_3".into(),0xdb=>"OEM_4".into(),0xdc=>"OEM_5".into(),0xdd=>"OEM_6".into(),0xde=>"OEM_7".into(),0xdf=>"OEM_8".into(),0xe2=>"OEM_102".into(),_=>format!("VK_{vk:02X}")}}
 pub fn vk_for_name(name:&str)->Option<u32>{(0..=255).find(|vk|vk_name(*vk)==name)}
 #[derive(Clone,Copy,Default,Debug)]
 pub struct InputContext {pub foreground:bool,pub client:Option<[i32;4]>}
@@ -15,20 +14,52 @@ pub enum CursorCaptureMode {#[default]None,HideAndClip,ClipOnly}
 #[derive(Clone,Copy,Debug,PartialEq,Eq)]
 pub enum ClickCueKind {Move,Attack,Touch}
 #[derive(Clone,Copy,Debug,PartialEq)]
-pub enum OverlayCue {Click{pos:[f64;2],kind:ClickCueKind},Joystick(Option<[f64;2]>)}
+pub enum OverlayCue {
+    Click { pos: [f64; 2], kind: ClickCueKind },
+    Joystick(Option<[f64; 2]>),
+    RadialFinger(Option<[f64; 2]>),
+}
 pub type OverlaySink=std::sync::Arc<dyn Fn(OverlayCue)+Send+Sync>;
 pub struct InputState {
     pub mapping:MappingEngine,pub scheduler:Scheduler,pub capturing:bool,pub capture_input:bool,pub connected:bool,pub geometry_pending:bool,pub geometry:Option<CoordinateMapper>,
-    pub finger:bool,pub pick:bool,pub suspended:bool,pub trace:bool,pub raw_ready:bool,pub raw_relative:bool,pub mode:String,
+    pub finger:bool,pub pick:bool,pub suspended:bool,pub trace:bool,pub raw_ready:bool,pub raw_relative:bool,pub mode:String,manual_finger:bool,
     pub physical:BTreeSet<u32>,modifiers:BTreeSet<u32>,captured_keys:BTreeSet<u32>,swallowed_keys:BTreeSet<u32>,captured_mouse:BTreeSet<String>,swallowed_mouse:BTreeSet<String>,
     alt_pending:bool,finger_down:bool,finger_position:[f64;2],moba_right_down:bool,last_mouse:Option<[i32;2]>,wheel_remainder:i32,pub log:Logger,
     pub on_overlay:Option<OverlaySink>,last_joystick_cue:Option<[f64;2]>,
+    radial_finger: Option<[f64; 2]>,
     pub panel:PanelTracker,panel_restore:Option<bool>,panel_manual:bool,panel_epoch:u64,panel_opening:Option<f64>,panel_close_pending:bool,
 }
 impl InputState {
-    pub fn new(profile:Profile,scheduler:Scheduler,log:Logger)->Self{let send=scheduler.clone();Self{mapping:MappingEngine::new(profile,std::sync::Arc::new(move|event|send.submit(event))),scheduler,capturing:false,capture_input:true,connected:false,geometry_pending:false,geometry:None,finger:false,pick:false,suspended:true,trace:false,raw_ready:false,raw_relative:true,mode:"DISCONNECTED".into(),physical:BTreeSet::new(),modifiers:BTreeSet::new(),captured_keys:BTreeSet::new(),swallowed_keys:BTreeSet::new(),captured_mouse:BTreeSet::new(),swallowed_mouse:BTreeSet::new(),alt_pending:false,finger_down:false,finger_position:[0.;2],moba_right_down:false,last_mouse:None,wheel_remainder:0,log,on_overlay:None,last_joystick_cue:None,panel:PanelTracker::default(),panel_restore:None,panel_manual:false,panel_epoch:0,panel_opening:None,panel_close_pending:false}}
+    pub fn new(profile:Profile,scheduler:Scheduler,log:Logger)->Self{let send=scheduler.clone();Self{mapping:MappingEngine::new(profile,std::sync::Arc::new(move|event|send.submit(event))),scheduler,capturing:false,capture_input:true,connected:false,geometry_pending:false,geometry:None,finger:false,pick:false,suspended:true,trace:false,raw_ready:false,raw_relative:true,mode:"DISCONNECTED".into(),manual_finger:false,physical:BTreeSet::new(),modifiers:BTreeSet::new(),captured_keys:BTreeSet::new(),swallowed_keys:BTreeSet::new(),captured_mouse:BTreeSet::new(),swallowed_mouse:BTreeSet::new(),alt_pending:false,finger_down:false,finger_position:[0.;2],moba_right_down:false,last_mouse:None,wheel_remainder:0,log,on_overlay:None,last_joystick_cue:None,radial_finger:None,panel:PanelTracker::default(),panel_restore:None,panel_manual:false,panel_epoch:0,panel_opening:None,panel_close_pending:false}}
     fn emit_cue(&self,cue:OverlayCue){if let Some(sink)=&self.on_overlay{sink(cue);}}
     fn sync_joystick_cue(&mut self){let current=self.mapping.touches.get(&0).copied();if current!=self.last_joystick_cue{self.last_joystick_cue=current;self.emit_cue(OverlayCue::Joystick(current));}}
+    // Keep the button and any held movement keys down while the temporary finger drags.
+    fn sync_radial_finger(&mut self) {
+        let point = self.mapping.radial_pointer();
+        if point == self.radial_finger {
+            return;
+        }
+        if point.is_some() != self.radial_finger.is_some() {
+            self.finger = point.is_some() || self.manual_finger;
+            // Keep the last absolute sample when entering so the first drag delta is retained.
+            if point.is_none() {
+                self.last_mouse = None;
+            }
+            self.wheel_remainder = 0;
+            if self.capturing && !self.suspended {
+                self.mode = self.active_mode().into();
+            }
+        }
+        self.radial_finger = point;
+        self.emit_cue(OverlayCue::RadialFinger(point));
+    }
+
+    fn mapped_key(&mut self, name: &str, down: bool, now: f64) -> Result<()> {
+        self.mapping.key(name, down, now)?;
+        self.sync_radial_finger();
+        self.sync_joystick_cue();
+        Ok(())
+    }
     pub fn set_profile(&mut self,profile:Profile)->Result<()> {self.stop()?;let send=self.scheduler.clone();self.mapping=MappingEngine::new(profile,std::sync::Arc::new(move|event|send.submit(event)));self.sync_joystick_cue();Ok(())}
     pub fn ctrl(&self)->bool{[0x11,0xa2,0xa3].iter().any(|k|self.modifiers.contains(k))}
     pub fn alt(&self)->bool{ALT_KEYS.iter().any(|k|self.modifiers.contains(k))}
@@ -40,19 +71,26 @@ impl InputState {
     pub fn shift(&self)->bool{[0x10,0xa0,0xa1].iter().any(|k|self.modifiers.contains(k))}
     pub fn seed_modifiers(&mut self,held:&[u32]){self.modifiers=held.iter().copied().collect();self.physical=held.iter().copied().collect();self.alt_pending=false;}
     pub fn release_inputs(&mut self)->Result<()> {
-        self.scheduler.discard_moves();let error=self.mapping.release_all().err();let release=self.scheduler.release_all(false);self.finger_down=false;self.moba_right_down=false;self.captured_keys.clear();self.captured_mouse.clear();self.wheel_remainder=0;self.last_mouse=None;self.sync_joystick_cue();
+        self.scheduler.discard_moves();let error=self.mapping.release_all().err();let release=self.scheduler.release_all(false);self.finger_down=false;self.moba_right_down=false;self.captured_keys.clear();self.captured_mouse.clear();self.wheel_remainder=0;self.last_mouse=None;self.sync_joystick_cue();self.sync_radial_finger();
+        if !self.mapping.has_radial(){self.finger=self.manual_finger;}
         if let Some(error)=error{return Err(error)}if self.connected{release?;}Ok(())
     }
-    pub fn gate(&mut self,context:InputContext)->Result<bool>{let allowed=self.capturing&&self.connected&&self.geometry.is_some()&&!self.geometry_pending&&!self.ctrl()&&context.foreground;if !allowed{self.alt_pending=false;if !self.suspended{self.suspended=true;if self.panel_opening.is_some(){self.reset_panel();}self.panel.suspend();self.panel_epoch=self.panel_epoch.wrapping_add(1);self.release_inputs()?;}self.mode=if !self.connected{"DISCONNECTED"}else if !self.capturing{"IDLE"}else{"SUSPENDED"}.into();return Ok(false)}if self.suspended{self.suspended=false;self.last_mouse=None;}if let Some(g)=&self.geometry{self.mapping.set_aspect(g.device_size[0] as f64/g.device_size[1] as f64);}self.mode=if self.finger{"FINGER"}else if self.mapping.profile.is_moba(){"MOBA"}else{"CAPTURING"}.into();Ok(true)}
+    fn active_mode(&self) -> &'static str {
+        if self.finger { "FINGER" } else if self.mapping.profile.is_moba() { "MOBA" } else { "CAPTURING" }
+    }
+    pub fn gate(&mut self,context:InputContext)->Result<bool>{let allowed=self.capturing&&self.connected&&self.geometry.is_some()&&!self.geometry_pending&&context.foreground;if !allowed{self.alt_pending=false;if !self.suspended{self.suspended=true;if self.panel_opening.is_some(){self.reset_panel();}self.panel.suspend();self.panel_epoch=self.panel_epoch.wrapping_add(1);self.release_inputs()?;}self.mode=if !self.connected{"DISCONNECTED"}else if !self.capturing{"IDLE"}else{"SUSPENDED"}.into();return Ok(false)}if self.suspended{self.suspended=false;self.last_mouse=None;}if let Some(g)=&self.geometry{self.mapping.set_aspect(g.device_size[0] as f64/g.device_size[1] as f64);}self.mode=self.active_mode().into();Ok(true)}
     pub fn cursor_capture_mode(&self)->CursorCaptureMode{
-        if !self.capturing||self.suspended||!self.capture_input||self.finger{return CursorCaptureMode::None}
+        if !self.capturing || self.suspended || !self.capture_input { return CursorCaptureMode::None; }
+        // The visible pointer for a radial drag is drawn at the actual Android touch.
+        if self.radial_finger.is_some() { return CursorCaptureMode::HideAndClip; }
+        if self.finger { return CursorCaptureMode::None; }
         if self.mapping.profile.is_moba(){return if self.mapping.profile.moba.as_ref().is_some_and(|m|m.clip_cursor){CursorCaptureMode::ClipOnly}else{CursorCaptureMode::None}}
         if self.mapping.profile.mouse.look_lock&&!self.mapping.profile.mouse.pointer_click&&self.mapping.profile.mouse.look{CursorCaptureMode::HideAndClip}else{CursorCaptureMode::None}
     }
     pub fn wants_cursor_capture(&self)->bool{self.cursor_capture_mode()!=CursorCaptureMode::None}
     pub fn start(&mut self)->Result<()> {anyhow::ensure!(self.connected&&self.geometry.is_some()&&!self.geometry_pending,"请先连接 Android 并启动镜像，等待尺寸同步");self.capturing=true;self.suspended=true;self.alt_pending=false;self.moba_right_down=false;self.captured_keys.clear();self.swallowed_keys.clear();self.captured_mouse.clear();self.swallowed_mouse.clear();self.last_mouse=None;self.mode="SUSPENDED".into();Ok(())}
     pub fn stop(&mut self)->Result<()> {self.capturing=false;self.alt_pending=false;self.suspended=true;self.reset_panel();self.mode=if self.connected{"IDLE"}else{"DISCONNECTED"}.into();self.release_inputs()}
-    pub fn toggle_finger(&mut self,context:InputContext)->Result<()> {self.release_inputs()?;self.finger=!self.finger;if self.panel.active.is_some()||self.panel_opening.is_some(){self.panel_manual=true;}self.gate(context)?;(self.log)(if self.finger{"手指模式：开（左键拖动，右键 BACK，中键 HOME）"}else{"手指模式：关"}.into());Ok(())}
+    pub fn toggle_finger(&mut self,context:InputContext)->Result<()> {let enable=!self.manual_finger;self.manual_finger=enable;self.release_inputs()?;self.finger=enable;if self.panel.active.is_some()||self.panel_opening.is_some(){self.panel_manual=true;}self.gate(context)?;(self.log)(if self.finger{"自由触控：开（左键拖动，其他键保持自定义映射）"}else{"自由触控：关"}.into());Ok(())}
     pub fn reset_panel(&mut self){if !self.panel_manual{if let Some(previous)=self.panel_restore.take(){self.finger=previous;}}self.panel=PanelTracker::default();self.panel_restore=None;self.panel_manual=false;self.panel_opening=None;self.panel_close_pending=false;self.panel_epoch=self.panel_epoch.wrapping_add(1);}
     pub fn panel_enabled(&self)->bool{self.mapping.profile.panels.enabled&&self.mapping.profile.mouse.look&&!self.mapping.profile.mouse.pointer_click&&!self.mapping.profile.is_moba()}
     pub fn panel_sample(&self,context:InputContext)->Option<u64>{(self.panel_enabled()&&self.capturing&&self.connected&&!self.suspended&&!self.geometry_pending&&!self.ctrl()&&!self.system_alt()&&context.foreground).then_some(self.panel_epoch)}
@@ -60,7 +98,7 @@ impl InputState {
         if self.panel_sample(context)!=Some(epoch){return Ok(())}
         let close_started=self.panel.close_started();
         match self.panel.observe(detection,now){
-            Some(Transition::Open(kind))=>{let opening=self.panel_opening.take();if opening.is_none(){self.panel_restore=Some(self.finger);self.panel_manual=false;self.release_inputs()?;self.finger=true;}self.gate(context)?;let timing=opening.map_or(String::new(),|started|format!("（画面确认 {:.0}ms）",(now-started)*1000.));(self.log)(format!("{}已打开{timing}；Esc 关闭",if kind==PanelKind::Backpack{"背包"}else{"地图"}));if std::mem::take(&mut self.panel_close_pending){self.close_panel(context,now)?;}}
+            Some(Transition::Open(kind))=>{let opening=self.panel_opening.take();if opening.is_none(){self.release_inputs()?;self.panel_restore=Some(self.finger);self.panel_manual=false;self.finger=true;}self.gate(context)?;let timing=opening.map_or(String::new(),|started|format!("（画面确认 {:.0}ms）",(now-started)*1000.));(self.log)(format!("{}已打开{timing}；Esc 关闭",if kind==PanelKind::Backpack{"背包"}else{"地图"}));if std::mem::take(&mut self.panel_close_pending){self.close_panel(context,now)?;}}
             Some(Transition::Closed)=>{self.release_inputs()?;self.finger=false;self.panel_restore=None;self.panel_manual=false;self.panel_close_pending=false;self.gate(context)?;let timing=close_started.map_or(String::new(),|started|format!("（关闭确认 {:.0}ms）",(now-started)*1000.));(self.log)(format!("界面已关闭{timing}：退出手指模式，恢复视角控制"));}
             None=>{}
         }Ok(())
@@ -74,69 +112,55 @@ impl InputState {
         (self.log)("界面关闭点击已发送，等待画面确认".into());
         Ok(true)
     }
-    fn panel_key(&self,name:&str)->bool{name==self.mapping.profile.panels.map_key||name==self.mapping.profile.panels.backpack_key}
     pub fn keyboard(&mut self,vk:u32,down:bool,context:InputContext,now:f64)->Result<Routing>{
         let first=down&&!self.physical.contains(&vk);
         let name = vk_name(vk);
-        let is_alt = ALT_KEYS.contains(&vk);
-        let hotkey = self.mapping.profile.finger_hotkey(&name);
-        if first && is_alt {
-            self.alt_pending = hotkey && !self.alt() && !self.ctrl()
-                && ![0x10,0xa0,0xa1,0x5b,0x5c].iter().any(|k| self.physical.contains(k))
-                && self.gate(context)?;
-        } else if down && !is_alt {
-            self.alt_pending = false;
-        }
         if down{self.physical.insert(vk);}else{self.physical.remove(&vk);}if [0x11,0x12,0xa2,0xa3,0xa4,0xa5,0x10,0xa0,0xa1].contains(&vk){if down{self.modifiers.insert(vk);}else{self.modifiers.remove(&vk);}}
-        if down&&vk==0x7b{self.stop()?;(self.log)("⏸ F12：已暂停键鼠捕获（再按 F12 恢复）".into());return Ok(Routing{swallow:true,panic:true})}
         if down&&vk==0x51&&self.ctrl()&&self.alt(){self.stop()?;(self.log)("⛔ 已释放键鼠，电脑输入恢复正常".into());return Ok(Routing{swallow:false,panic:true})}
         if self.trace{(self.log)(format!("按键 vk=0x{vk:02X} name={name} {} 绑定={}",if down{"↓"}else{"↑"},self.mapping.profile.resolve_key(&name).is_some()));}
-        let captured=self.captured_keys.contains(&vk);let swallowed=self.swallowed_keys.contains(&vk);if !down{self.swallowed_keys.remove(&vk);if captured{self.mapping.key(&name,false,now)?;self.captured_keys.remove(&vk);self.sync_joystick_cue();}}
-        let allowed=self.gate(context)?;
-        if !down && is_alt && !self.alt() && std::mem::take(&mut self.alt_pending) && hotkey && allowed {
-            self.toggle_finger(context)?;
-        }
-        // A fresh visual target is required before Esc can override its normal
-        // system routing. Chords and inactive previews continue to pass through.
-        let plain=!self.system_alt()&&![0x10,0xa0,0xa1,0x5b,0x5c].iter().any(|k|self.physical.contains(k));
-        if allowed&&plain&&self.panel_enabled()&&(vk==0x1b||self.panel_key(&name))&&self.panel.active.is_some(){
-            if down&&(self.panel.close_target(now).is_some()||swallowed){if first{self.close_panel(context,now)?;}if self.capture_input{self.swallowed_keys.insert(vk);return Ok(Routing{swallow:true,panic:false})}}
-        }
-        // Esc pressed during the opening animation is remembered until a fresh
-        // visual close target is available. Never send another open tap.
-        if allowed&&plain&&self.panel_enabled()&&(vk==0x1b||self.panel_key(&name))&&self.panel_opening.is_some()&&down{
-            if first{self.panel_close_pending=true;}
-            if self.capture_input{self.swallowed_keys.insert(vk);}
-            return Ok(Routing{swallow:swallowed||self.capture_input,panic:false})
-        }
-        if allowed&&plain&&self.mapping.profile.is_moba()&&!self.finger&&vk==0x1b&&self.mapping.has_aiming_skill(){
-            if down{
-                if first{self.mapping.cancel_aiming_skills(now)?;}
-                if self.capture_input{self.swallowed_keys.insert(vk);return Ok(Routing{swallow:true,panic:false})}
+        // Gate before handling releases so a focus change cancels the drag at its center.
+        let allowed = self.gate(context)?;
+        let captured = self.captured_keys.contains(&vk);
+        let swallowed = self.swallowed_keys.contains(&vk);
+        if !down {
+            self.swallowed_keys.remove(&vk);
+            if self.captured_keys.remove(&vk) {
+                if self.mapping.radial_key().is_some_and(|key|self.mapping.profile.resolve_key(&name).as_deref()==Some(key))&&self.mapping.radial_selecting(){self.end_radial_selection();}
+                self.mapped_key(&name, false, now)?;
             }
         }
-        if PROTECTED.contains(&vk) || (is_alt && hotkey) || (!is_alt && self.system_alt()) {
-            return Ok(Routing{swallow:swallowed,panic:false})
+        if allowed && self.mapping.profile.is_finger_toggle_key(&name) {
+            if down && first {
+                self.toggle_finger(context)?;
+                self.captured_keys.insert(vk);
+            }
+            if self.capture_input && (self.captured_keys.contains(&vk) || captured || swallowed) {
+                if down { self.swallowed_keys.insert(vk); }
+                return Ok(Routing { swallow: true, panic: false });
+            }
         }
-        if hotkey {
-            // Either physical Shift can represent the same generic SHIFT shortcut.
-            let other = self.physical.iter().any(|k| *k != vk && crate::profile::generic_key(&name)
-                .is_some_and(|generic| self.mapping.profile.finger_hotkey(generic)
-                    && crate::profile::generic_key(&vk_name(*k)) == Some(generic)));
-            if first && allowed && !other { self.toggle_finger(context)?; }
-            if first && allowed && self.capture_input { self.swallowed_keys.insert(vk); }
-            return Ok(Routing{swallow:swallowed || (first && allowed && self.capture_input),panic:false})
+        if allowed && self.mapping.profile.resolve_key(&name).is_some() {
+            if first {
+                self.mapped_key(&name, true, now)?;
+                self.captured_keys.insert(vk);
+            }
+            if self.capture_input && (self.captured_keys.contains(&vk) || captured) {
+                if down { self.swallowed_keys.insert(vk); }
+                return Ok(Routing { swallow: true, panic: false });
+            }
         }
-        if allowed&&plain&&self.panel_enabled()&&self.panel_key(&name)&&self.panel.active.is_none()&&down{
-            if let Some(binding)=self.mapping.profile.bindings.get(&name).filter(|b|b.kind=="tap"){let [x,y]=binding.position();let duration=binding.tap_ms;if first{self.panel_restore=Some(self.finger);self.panel_manual=false;self.release_inputs()?;self.mapping.tap(x,y,&format!("panel-open-{name}"),duration,now)?;let kind=if name==self.mapping.profile.panels.map_key{PanelKind::Map}else{PanelKind::Backpack};self.panel.request_open(kind,now);self.panel_opening=Some(now);self.panel_epoch=self.panel_epoch.wrapping_add(1);self.finger=true;self.gate(context)?;(self.log)(format!("{name}：立即进入手指模式，等待画面确认"));}if down&&self.capture_input{self.swallowed_keys.insert(vk);}return Ok(Routing{swallow:swallowed||(down&&self.capture_input),panic:false})}
-            else if first{(self.log)(format!("{name} 尚未设置点击点位，请在按键编辑器中设置{}按钮",if name==self.mapping.profile.panels.map_key{"地图"}else{"背包"}));}
-        }
-        if allowed&&!self.finger&&self.mapping.profile.resolve_key(&name).is_some(){if first{self.mapping.key(&name,true,now)?;self.captured_keys.insert(vk);self.sync_joystick_cue();}if self.capture_input&&(self.captured_keys.contains(&vk)||captured){if down{self.swallowed_keys.insert(vk);}return Ok(Routing{swallow:true,panic:false})}}
         Ok(Routing{swallow:swallowed||(captured&&self.capture_input),panic:false})
     }
+    fn sync_radial(&mut self,now:f64){if self.mapping.update_radial(now)&&!self.finger{self.finger=true;self.mode=self.active_mode().into();self.last_mouse=None;(self.log)("选药手指模式已开启：移动鼠标并用左键点击药品，松开打药键退出".into());}}
+    fn end_radial_selection(&mut self){if self.finger_down{self.finger_down=false;let _=self.mapping.touch(Action::Up,99,self.finger_position[0],self.finger_position[1]);}self.finger=self.manual_finger;self.last_mouse=None;self.mode=self.active_mode().into();(self.log)("已退出选药手指模式，恢复视角控制".into());}
     pub fn point(&self,point:[i32;2],context:InputContext)->Option<[f64;2]>{let [left,top,w,h]=context.client?;self.geometry.as_ref()?.client_to_device((point[0]-left) as f64,(point[1]-top) as f64,w as f64,h as f64).ok().flatten()}
     pub fn mouse_move(&mut self,point:[i32;2],context:InputContext,now:f64)->Result<()> {
         if !self.gate(context)?{return Ok(())}
+        if self.mapping.radial_selecting() {
+            self.last_mouse = Some(point);
+            return Ok(());
+        }
+        if self.mapping.has_radial() {self.last_mouse=Some(point);return Ok(())}
         if self.finger{if self.finger_down{if let Some([x,y])=self.point(point,context){self.finger_position=[x,y];self.mapping.touch(Action::Move,99,x,y)?;}}self.last_mouse=Some(point);return Ok(())}
         if self.mapping.profile.is_moba(){
             if let Some([x,y])=self.point(point,context){
@@ -148,22 +172,55 @@ impl InputState {
         }
         if self.mapping.profile.mouse.pointer_click||(self.raw_ready&&self.raw_relative){self.last_mouse=Some(point);return Ok(())}if let Some(last)=self.last_mouse{if self.mapping.profile.mouse.look{self.mapping.mouse((point[0]-last[0]) as f64,(point[1]-last[1]) as f64,now)?;}}self.last_mouse=Some(point);Ok(())
     }
-    pub fn raw_mouse(&mut self,dx:i32,dy:i32,context:InputContext,now:f64)->Result<()> {if self.gate(context)?&&!self.finger&&!self.mapping.profile.mouse.pointer_click&&!self.mapping.profile.is_moba()&&self.mapping.profile.mouse.look{self.mapping.mouse(dx as f64,dy as f64,now)?;}Ok(())}
-    pub fn android_key(&self,keycode:u32)->Result<()> {self.scheduler.submit_batch(vec![Event::Key{keycode,down:true},Event::Key{keycode,down:false}])}
-    pub fn wheel(&mut self,delta:i32,context:InputContext,now:f64)->Result<bool>{if self.alt(){self.alt_pending=false;}if !self.gate(context)?||delta==0||self.finger{self.wheel_remainder=0;return Ok(false)}let name=if delta>0{"MOUSE_WHEEL_UP"}else{"MOUSE_WHEEL_DOWN"};if self.mapping.profile.resolve_key(name).is_none(){self.wheel_remainder=0;return Ok(false)}if self.wheel_remainder.signum()!=delta.signum(){self.wheel_remainder=0;}let total=self.wheel_remainder+delta;let steps=total.unsigned_abs()/120;self.wheel_remainder=(total.unsigned_abs()%120) as i32*total.signum();for _ in 0..steps{self.mapping.key(name,true,now)?;self.mapping.key(name,false,now)?;}Ok(self.capture_input)}
+    pub fn raw_mouse(&mut self, dx: i32, dy: i32, context: InputContext, now: f64) -> Result<()> {
+        if !self.gate(context)? { return Ok(()); }
+        let profile = &self.mapping.profile;
+        if !self.mapping.has_radial() && (!self.finger && !profile.mouse.pointer_click && !profile.is_moba() && profile.mouse.look) {
+            self.mapping.mouse(dx as f64, dy as f64, now)?;
+            self.sync_radial_finger();
+        }
+        Ok(())
+    }
+    pub fn wheel(&mut self,delta:i32,horizontal:bool,context:InputContext,now:f64)->Result<bool>{if self.alt(){self.alt_pending=false;}if !self.gate(context)?||delta==0{self.wheel_remainder=0;return Ok(false)}let name=match (horizontal,delta>0){(false,true)=>"MOUSE_WHEEL_UP",(false,false)=>"MOUSE_WHEEL_DOWN",(true,true)=>"MOUSE_WHEEL_RIGHT",(true,false)=>"MOUSE_WHEEL_LEFT"};if self.mapping.profile.resolve_key(name).is_none(){self.wheel_remainder=0;return Ok(false)}if self.wheel_remainder.signum()!=delta.signum(){self.wheel_remainder=0;}let total=self.wheel_remainder+delta;let steps=total.unsigned_abs()/120;self.wheel_remainder=(total.unsigned_abs()%120) as i32*total.signum();for _ in 0..steps{self.mapped_key(name,true,now)?;self.mapped_key(name,false,now)?;}Ok(self.capture_input)}
     pub fn mouse_button(&mut self,name:&str,down:bool,point:[i32;2],context:InputContext,now:f64)->Result<bool>{
-        if self.alt(){self.alt_pending=false;}let captured=self.captured_mouse.contains(name);let swallowed=self.swallowed_mouse.contains(name);
-        if !down{self.swallowed_mouse.remove(name);if captured{self.mapping.key(name,false,now)?;self.captured_mouse.remove(name);}}
-        let allowed=self.gate(context)?;
+        if self.alt() { self.alt_pending = false; }
+        let allowed = self.gate(context)?;
         if !down{
+            let swallowed = self.swallowed_mouse.remove(name);
+            if self.captured_mouse.remove(name) {
+                if self.mapping.radial_key()==Some(name)&&self.mapping.radial_selecting(){self.end_radial_selection();}
+                self.mapped_key(name, false, now)?;
+            }
             if swallowed&&name=="MOUSE_LEFT"&&self.finger_down{self.finger_down=false;self.mapping.touch(Action::Up,99,self.finger_position[0],self.finger_position[1])?;}
             if name=="MOUSE_RIGHT"&&self.moba_right_down{self.moba_right_down=false;self.mapping.moba_move_up(now)?;self.sync_joystick_cue();}
             return Ok(swallowed)
         }
         if !allowed{return Ok(false)}
+        if self.mapping.radial_selecting() {
+            if name!="MOUSE_LEFT"&&self.mapping.radial_key()==Some(name){self.mapped_key(name,true,now)?;self.captured_mouse.insert(name.into());if self.capture_input{self.swallowed_mouse.insert(name.into());return Ok(true)}return Ok(false)}
+            if name=="MOUSE_LEFT"{if let Some([x,y])=self.point(point,context){self.finger_down=true;self.finger_position=[x,y];self.mapping.touch(Action::Down,99,x,y)?;self.emit_cue(OverlayCue::Click{pos:[x,y],kind:ClickCueKind::Touch});self.swallowed_mouse.insert(name.into());return Ok(true)}return Ok(false)}
+            if self.capture_input { self.swallowed_mouse.insert(name.into()); }
+            return Ok(self.capture_input);
+        }
+        if self.mapping.has_radial(){if self.capture_input{self.swallowed_mouse.insert(name.into());return Ok(true)}return Ok(false)}
+        if self.mapping.profile.is_finger_toggle_key(name) {
+            self.toggle_finger(context)?;
+            self.captured_mouse.insert(name.into());
+            if self.capture_input {
+                self.swallowed_mouse.insert(name.into());
+                return Ok(true);
+            }
+            return Ok(false);
+        }
         if self.finger&&name=="MOUSE_LEFT"{if let Some([x,y])=self.point(point,context){self.finger_down=true;self.finger_position=[x,y];self.mapping.touch(Action::Down,99,x,y)?;self.emit_cue(OverlayCue::Click{pos:[x,y],kind:ClickCueKind::Touch});self.swallowed_mouse.insert(name.into());return Ok(true)}return Ok(false)}
-        if self.finger&&["MOUSE_RIGHT","MOUSE_MIDDLE"].contains(&name){self.android_key(if name=="MOUSE_RIGHT"{4}else{3})?;self.swallowed_mouse.insert(name.into());return Ok(true)}
-        if self.mapping.profile.is_moba(){
+        if self.mapping.profile.resolve_key(name).is_some() {
+            self.mapped_key(name,true,now)?;
+            self.captured_mouse.insert(name.into());
+            if self.capture_input{self.swallowed_mouse.insert(name.into());return Ok(true)}
+            return Ok(false)
+        }
+        if self.finger{return Ok(false)}
+        if !self.finger&&self.mapping.profile.is_moba(){
             if name=="MOUSE_RIGHT"{
                 if let Some(pos)=self.point(point,context){
                     self.moba_right_down=true;self.mapping.moba_move_down(pos,now)?;self.sync_joystick_cue();
@@ -194,9 +251,8 @@ impl InputState {
             return Ok(false)
         }
         let pointer=self.mapping.profile.mouse.pointer_click;
-        if pointer&&["MOUSE_RIGHT","MOUSE_MIDDLE"].contains(&name){self.android_key(if name=="MOUSE_RIGHT"{4}else{3})?;self.swallowed_mouse.insert(name.into());return Ok(true)}
-        if pointer&&name=="MOUSE_LEFT"{if let Some([x,y])=self.point(point,context){if self.pick{(self.log)(format!("拾取坐标 x={x:.3} y={y:.3} （\"x\": {x:.3}, \"y\": {y:.3}）"));}else{self.mapping.tap(x,y,"pointer",None,now)?;self.emit_cue(OverlayCue::Click{pos:[x,y],kind:ClickCueKind::Touch});}self.swallowed_mouse.insert(name.into());return Ok(true)}return Ok(false)}
+        if pointer&&name=="MOUSE_LEFT"&&self.mapping.profile.resolve_key(name).is_none(){if let Some([x,y])=self.point(point,context){if self.pick{(self.log)(format!("拾取坐标 x={x:.3} y={y:.3} （\"x\": {x:.3}, \"y\": {y:.3}）"));}else{self.mapping.tap(x,y,"pointer",None,now)?;self.emit_cue(OverlayCue::Click{pos:[x,y],kind:ClickCueKind::Touch});}self.swallowed_mouse.insert(name.into());return Ok(true)}return Ok(false)}
         if !self.finger&&self.mapping.profile.resolve_key(name).is_some(){self.mapping.key(name,true,now)?;self.captured_mouse.insert(name.into());if self.capture_input{self.swallowed_mouse.insert(name.into());return Ok(true)}}Ok(false)
     }
-    pub fn tick(&mut self,context:InputContext,now:f64)->Result<()> {if self.gate(context)?{if self.panel_opening.is_some_and(|started|now-started>2.5){self.release_inputs()?;self.reset_panel();self.gate(context)?;(self.log)("界面打开未确认：结束等待，恢复原来的鼠标模式（保留手动选择）".into());}self.mapping.tick(now)?;self.sync_joystick_cue();}Ok(())}
+    pub fn tick(&mut self,context:InputContext,now:f64)->Result<()> {if self.gate(context)?{if self.panel_opening.is_some_and(|started|now-started>2.5){self.release_inputs()?;self.reset_panel();self.gate(context)?;(self.log)("界面打开未确认：结束等待，恢复原来的鼠标模式（保留手动选择）".into());}self.mapping.tick(now)?;self.sync_radial(now);self.sync_radial_finger();self.sync_joystick_cue();}Ok(())}
 }

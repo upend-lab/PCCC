@@ -36,7 +36,7 @@ use crate::{
     coordinate::CoordinateMapper,
     editor_model::joystick_geometry,
     input::{ClickCueKind, OverlayCue},
-    profile::Profile,
+    profile::{HoldMode, Profile},
     win_input::client_geometry,
 };
 
@@ -52,8 +52,6 @@ const COLOR_GREEN: COLORREF = rgb(20, 184, 134);
 const COLOR_NEON_GREEN: COLORREF = rgb(45, 245, 155);
 const COLOR_RED: COLORREF = rgb(239, 68, 68);
 const COLOR_ATTACK: COLORREF = rgb(255, 108, 82);
-const COLOR_PURPLE: COLORREF = rgb(167, 139, 250);
-const COLOR_AMBER: COLORREF = rgb(245, 158, 11);
 const COLOR_CYAN: COLORREF = rgb(56, 189, 248);
 
 fn wide(s: &str) -> Vec<u16> {
@@ -97,6 +95,7 @@ struct OverlayData {
     geometry: Option<CoordinateMapper>,
     pulses: Vec<ClickPulse>,
     active_joystick: Option<[f64; 2]>,
+    radial_finger: Option<[f64; 2]>,
     version: u64,
 }
 
@@ -130,6 +129,7 @@ impl KeyOverlay {
                 geometry: None,
                 pulses: Vec::new(),
                 active_joystick: None,
+                radial_finger: None,
                 version: 1,
             }),
         });
@@ -204,6 +204,10 @@ impl KeyOverlay {
                         data.version = data.version.wrapping_add(1);
                     }
                 }
+                OverlayCue::RadialFinger(pos) => {
+                    data.radial_finger = pos;
+                    data.version = data.version.wrapping_add(1);
+                }
             }
         }
     }
@@ -216,6 +220,7 @@ impl KeyOverlay {
         if let Ok(mut data) = self.shared.data.lock() {
             data.profile = profile;
             data.active_joystick = None;
+            data.radial_finger = None;
             data.pulses.clear();
             data.version = data.version.wrapping_add(1);
         }
@@ -472,6 +477,7 @@ unsafe fn paint_overlay(
     show_keys: bool,
     show_clicks: bool,
     active_joystick: Option<[f64; 2]>,
+    radial_finger: Option<[f64; 2]>,
     pulses: &[ClickPulse],
     width: i32,
     height: i32,
@@ -581,12 +587,18 @@ unsafe fn paint_overlay(
                 } else {
                     to_px(b.position())
                 };
-                let border = match b.kind.as_str() {
-                    "joystick" => COLOR_GREEN,
-                    "hold" => COLOR_RED,
-                    "skill" if b.quick_cast => COLOR_AMBER,
-                    "skill" => COLOR_PURPLE,
-                    _ => COLOR_BLUE,
+                let border = if b.kind == "joystick" {
+                    COLOR_GREEN
+                } else if b.kind == "radial" {
+                    COLOR_CYAN
+                } else if b.kind == "hold" {
+                    if b.hold_mode == HoldMode::Radial {
+                        COLOR_CYAN
+                    } else {
+                        COLOR_RED
+                    }
+                } else {
+                    COLOR_BLUE
                 };
                 let label = display_key(key);
                 let badge_scale = if b.kind == "joystick" {
@@ -630,6 +642,15 @@ unsafe fn paint_overlay(
                 let (px, py) = to_px(pulse.pos);
                 draw_click_pulse(mem_dc, px, py, *pulse, now, scale);
             }
+        }
+
+        // This is the cursor itself, so it remains visible with key labels and pulses off.
+        if let Some(pos) = radial_finger {
+            let (x, y) = to_px(pos);
+            let radius = (9.0 * scale).round() as i32;
+            draw_ring(mem_dc, x, y, radius, radius, BADGE_BG, ring_w + 2);
+            draw_ring(mem_dc, x, y, radius, radius, COLOR_CYAN, ring_w);
+            draw_dot(mem_dc, x, y, (3.0 * scale).round() as i32, TEXT_WHITE, BADGE_BG, 1);
         }
 
         BitBlt(hdc, 0, 0, width, height, mem_dc, 0, 0, SRCCOPY);
@@ -687,7 +708,7 @@ unsafe extern "system" fn overlay_proc(
                     data.pulses
                         .retain(|p| now.duration_since(p.started).as_secs_f64() < p.duration_secs());
                     let has_pulses = show_clicks && !data.pulses.is_empty();
-                    let rect = if active {
+                    let rect = if active || data.radial_finger.is_some() {
                         target_rect(mirror, data.geometry.as_ref())
                     } else {
                         None
@@ -808,12 +829,13 @@ unsafe extern "system" fn overlay_proc(
                     show_keys,
                     show_clicks,
                     data.active_joystick,
+                    data.radial_finger,
                     data.pulses.clone(),
                     ctx.last_rect[2],
                     ctx.last_rect[3],
                 ))
             });
-            if let Some((profile, show_keys, show_clicks, active_joystick, pulses, w, h)) = snapshot
+            if let Some((profile, show_keys, show_clicks, active_joystick, radial_finger, pulses, w, h)) = snapshot
             {
                 unsafe {
                     paint_overlay(
@@ -822,6 +844,7 @@ unsafe extern "system" fn overlay_proc(
                         show_keys,
                         show_clicks,
                         active_joystick,
+                        radial_finger,
                         &pulses,
                         w,
                         h,

@@ -4,20 +4,32 @@ use crate::{event::{Action,Event},motion::{SmoothJitter,Transition,triangular},p
 pub type Emitter=Arc<dyn Fn(Event)->Result<()>+Send+Sync>;
 struct Hold {id:u64,origin:[f64;2],motion:Option<SmoothJitter>,last_emit:f64}
 struct Tap {token:String,id:u64,deadline:f64}
-struct AimingSkill {id:u64,binding:Binding}
-struct PendingSkill {token:Option<String>,id:u64,deadline:f64,pos:[f64;2]}
+
+struct RadialDrag {
+    key: String,
+    id: u64,
+    ready_at: f64,
+    selecting: bool,
+    center: [f64; 2],
+}
+
+impl RadialDrag {
+}
+
 pub struct MappingEngine {
     pub profile:Profile,pub touches:BTreeMap<u64,[f64;2]>,pub pressed:BTreeSet<String>,
     emit:Emitter,physical:BTreeMap<String,String>,order:BTreeMap<String,u64>,next_order:u64,next_id:u64,
     holds:BTreeMap<String,Hold>,taps:Vec<Tap>,joystick_keys:Vec<String>,joystick_motion:Option<Transition>,
     sprint_started:Option<f64>,sprint_amount:f64,pub look_position:[f64;2],look_pending:[f64;2],look_ready_at:f64,look_last_input:f64,
-    aspect:f64,moba_cursor:Option<[f64;2]>,moba_right_held:bool,moba_right_started:f64,moba_walk_deadline:Option<f64>,moba_move_target:Option<[f64;2]>,
-    aiming_skills:BTreeMap<String,AimingSkill>,pending_skills:Vec<PendingSkill>,
+    aspect:f64,moba_right_held:bool,moba_right_started:f64,moba_walk_deadline:Option<f64>,moba_move_target:Option<[f64;2]>,
+    radial: Option<RadialDrag>,
 }
 impl MappingEngine {
-    pub fn new(profile:Profile,emit:Emitter)->Self {let joystick_keys=profile.bindings.iter().filter(|(_,b)|b.kind=="joystick").map(|(k,_)|k.clone()).collect();let origin=profile.mouse.origin;Self{profile,emit,touches:BTreeMap::new(),pressed:BTreeSet::new(),physical:BTreeMap::new(),order:BTreeMap::new(),next_order:0,next_id:2,holds:BTreeMap::new(),taps:vec![],joystick_keys,joystick_motion:None,sprint_started:None,sprint_amount:0.,look_position:origin,look_pending:[0.;2],look_ready_at:0.,look_last_input:0.,aspect:16./9.,moba_cursor:None,moba_right_held:false,moba_right_started:0.,moba_walk_deadline:None,moba_move_target:None,aiming_skills:BTreeMap::new(),pending_skills:vec![]}}
+    pub fn new(profile:Profile,emit:Emitter)->Self {let joystick_keys=profile.bindings.iter().filter(|(_,b)|b.kind=="joystick").map(|(k,_)|k.clone()).collect();let origin=profile.mouse.origin;Self{profile,emit,touches:BTreeMap::new(),pressed:BTreeSet::new(),physical:BTreeMap::new(),order:BTreeMap::new(),next_order:0,next_id:2,holds:BTreeMap::new(),taps:vec![],joystick_keys,joystick_motion:None,sprint_started:None,sprint_amount:0.,look_position:origin,look_pending:[0.;2],look_ready_at:0.,look_last_input:0.,aspect:16./9.,moba_right_held:false,moba_right_started:0.,moba_walk_deadline:None,moba_move_target:None,radial:None}}
     pub fn set_aspect(&mut self,aspect:f64){if aspect.is_finite()&&aspect>0.05&&aspect<20.{self.aspect=aspect;}}
-    pub fn has_aiming_skill(&self)->bool{!self.aiming_skills.is_empty()}
+    pub fn has_radial(&self)->bool{self.radial.is_some()}
+    pub fn radial_selecting(&self)->bool{self.radial.as_ref().is_some_and(|r|r.selecting)}
+    pub fn radial_key(&self)->Option<&str>{self.radial.as_ref().map(|r|r.key.as_str())}
     pub fn touch(&mut self,action:Action,id:u64,x:f64,y:f64)->Result<()> {
         ensure!(x.is_finite()&&y.is_finite(),"触控坐标必须为有限数字");
         let active=self.touches.contains_key(&id);if (action==Action::Down&&active)||(action!=Action::Down&&!active){return Ok(())}
@@ -34,29 +46,31 @@ impl MappingEngine {
     fn jittered(binding:&Binding)->[f64;2]{binding.position().map(|v|v+triangular(binding.jitter.min(v).min(1.-v)))}
     pub fn key(&mut self,name:&str,down:bool,now:f64)->Result<()> {
         let Ok(physical)=normalize_key(name)else{return Ok(())};let Some(name)=self.profile.resolve_key(&physical)else{return Ok(())};
-        if down {if self.physical.contains_key(&physical){return Ok(())}self.physical.insert(physical,name.clone());if !self.pressed.insert(name.clone()){return Ok(())}self.next_order+=1;self.order.insert(name.clone(),self.next_order);}else{if self.physical.remove(&physical).is_none(){return Ok(())}if self.physical.values().any(|n|n==&name){return Ok(())}self.pressed.remove(&name);self.order.remove(&name);}
+        if down {if self.physical.contains_key(&physical){return Ok(())}self.physical.insert(physical.clone(),name.clone());if !self.pressed.insert(name.clone()){return Ok(())}self.next_order+=1;self.order.insert(name.clone(),self.next_order);}else{if self.physical.remove(&physical).is_none(){return Ok(())}if self.physical.values().any(|n|n==&name){return Ok(())}self.pressed.remove(&name);self.order.remove(&name);}
         if [&self.profile.options.radius_modifier,&self.profile.options.walk_modifier].iter().any(|m|m.as_ref().is_some_and(|m|m.key==name)){return self.update_joystick(now,false)}
         if self.profile.moba.as_ref().filter(|m|m.enabled&&!m.stop_key.is_empty()).is_some_and(|m|m.stop_key==name){if down{self.moba_stop_move()?;}return Ok(())}
         let binding=self.profile.bindings[&name].clone();
-        match binding.kind.as_str(){
+        match if binding.kind=="hold"&&binding.hold_mode==crate::profile::HoldMode::Radial{"radial"}else{binding.kind.as_str()}{
+            "radial" => {
+                if down && self.radial.is_none() {
+                    // The game times the physical press. Never synthesize a second tap.
+                    self.reset_look()?;
+                    let id = self.allocate()?;
+                    self.touch(Action::Down, id, binding.x, binding.y)?;
+                    let settings = binding.radial.unwrap_or_default();
+                    self.radial = Some(RadialDrag {
+                        key: name, id, ready_at: now + settings.delay_ms / 1000., selecting: false,
+                        center: settings.center.unwrap_or(binding.position()),
+                    });
+                } else if !down && self.radial.as_ref().is_some_and(|r| r.key == name) {
+                    let drag = self.radial.take().unwrap();
+                    self.up(drag.id, binding.position())?;
+                }
+            }
+            "tap"|"hold" if physical.starts_with("MOUSE_WHEEL_")=>{if down{let [x,y]=Self::jittered(&binding);self.tap(x,y,&name,binding.tap_ms,now)?;}}
             "tap" if down=>{let [x,y]=Self::jittered(&binding);self.tap(x,y,&name,binding.tap_ms,now)?;}
             "hold"=>if down{let id=self.allocate()?;let [x,y]=Self::jittered(&binding);self.touch(Action::Down,id,x,y)?;self.holds.insert(name,Hold{id,origin:[x,y],motion:(binding.jitter>0.).then(||SmoothJitter::new(x,y,binding.jitter,binding.jitter_hz,now)),last_emit:now});}else if let Some(state)=self.holds.remove(&name){self.up(state.id,binding.position())?;},
             "joystick"=>{if self.profile.options.auto_sprint.as_ref().is_some_and(|s|s.key==name){self.sprint_started=down.then_some(now);self.sprint_amount=0.;}self.update_joystick(now,false)?;}
-            "skill"=>if down{
-                if binding.quick_cast{
-                    if let Some(index)=self.pending_skills.iter().position(|p|p.token.as_deref()==Some(name.as_str())){let prev=self.pending_skills.remove(index);self.up(prev.id,prev.pos)?;}
-                    let id=self.allocate()?;let start=binding.position();let target=self.moba_skill_target(&binding);
-                    self.touch(Action::Down,id,start[0],start[1])?;
-                    if (target[0]-start[0]).abs().max((target[1]-start[1]).abs())>1e-6{self.touch(Action::Move,id,target[0],target[1])?;}
-                    if binding.drag_ms>0.{self.pending_skills.push(PendingSkill{token:Some(name),id,deadline:now+binding.drag_ms/1000.,pos:target});}else{self.touch(Action::Up,id,target[0],target[1])?;}
-                }else{
-                    if let Some(prev)=self.aiming_skills.remove(&name){self.up(prev.id,prev.binding.position())?;}
-                    let id=self.allocate()?;let start=binding.position();let target=self.moba_skill_target(&binding);
-                    self.touch(Action::Down,id,start[0],start[1])?;
-                    if (target[0]-start[0]).abs().max((target[1]-start[1]).abs())>1e-6{self.touch(Action::Move,id,target[0],target[1])?;}
-                    self.aiming_skills.insert(name,AimingSkill{id,binding});
-                }
-            }else if let Some(skill)=self.aiming_skills.remove(&name){self.up(skill.id,skill.binding.position())?;},
             _=>{}
         }Ok(())
     }
@@ -86,8 +100,23 @@ impl MappingEngine {
         if !only_changed||self.touches.get(&0)!=Some(&target){self.touch(Action::Move,0,target[0],target[1])?;}Ok(())
     }
     pub fn reset_look(&mut self)->Result<()> {self.up(1,self.look_position)?;self.look_position=self.profile.mouse.origin;self.look_pending=[0.;2];self.look_ready_at=0.;Ok(())}
+
+
+    pub fn update_radial(&mut self,now:f64)->bool{let selecting=self.radial.as_ref().is_some_and(|r|now>=r.ready_at);if selecting{if let Some(drag)=&mut self.radial{drag.selecting=true;}}selecting}
+    pub fn radial_pointer(&self) -> Option<[f64; 2]> {
+        None
+    }
+
+    pub fn cancel_radial(&mut self) -> Result<()> {
+        if let Some(drag) = self.radial.take() {
+            self.up(drag.id, drag.center)?;
+        }
+        Ok(())
+    }
+
     pub fn mouse(&mut self,dx:f64,dy:f64,now:f64)->Result<()> {
-        ensure!(dx.is_finite()&&dy.is_finite(),"鼠标位移必须为有限数字");let m=&self.profile.mouse;if !m.look{return Ok(())}
+        ensure!(dx.is_finite()&&dy.is_finite(),"鼠标位移必须为有限数字");
+        let m=&self.profile.mouse;if !m.look{return Ok(())}
         self.look_pending[0]+=dx*m.sensitivity_x.unwrap_or(m.sensitivity)*if m.invert_x{-1.}else{1.};
         self.look_pending[1]+=dy*m.sensitivity_y.unwrap_or(m.sensitivity)*if m.invert_y{-1.}else{1.};self.look_last_input=now;self.drain_look(now)
     }
@@ -108,28 +137,6 @@ impl MappingEngine {
         let dx=(cursor[0]-hero[0])*self.aspect;let dy=cursor[1]-hero[1];let dist=dx.hypot(dy);
         if dist>1e-9{([dx/dist,dy/dist],dist)}else{([0.,0.],0.)}
     }
-    fn moba_skill_target(&self,binding:&Binding)->[f64;2]{
-        let Some(cursor)=self.moba_cursor else{return binding.position()};
-        let ([ux,uy],dist)=self.moba_vector(cursor);if dist<=1e-9{return binding.position()}
-        let ratio=if binding.skill_range<=0.{1.}else{(dist/binding.skill_range).clamp(0.,1.)};
-        if ratio<=1e-9{return binding.position()}
-        let rx=binding.skill_radius/self.aspect;let ry=binding.skill_radius;
-        let (ox,oy)=(ux*ratio*rx,uy*ratio*ry);
-        let mut scale=1_f64;
-        if ox>0.&&binding.x+ox>1.{scale=scale.min((1.-binding.x)/ox);}else if ox<0.&&binding.x+ox<0.{scale=scale.min(-binding.x/ox);}
-        if oy>0.&&binding.y+oy>1.{scale=scale.min((1.-binding.y)/oy);}else if oy<0.&&binding.y+oy<0.{scale=scale.min(-binding.y/oy);}
-        scale=scale.clamp(0.,1.);
-        [(binding.x+ox*scale).clamp(0.,1.),(binding.y+oy*scale).clamp(0.,1.)]
-    }
-    pub fn cancel_aiming_skills(&mut self,now:f64)->Result<()>{
-        let cancel=self.profile.moba.as_ref().map_or([0.895,0.165],|m|m.cancel_point);
-        let skills:Vec<_>=std::mem::take(&mut self.aiming_skills).into_values().collect();
-        for skill in skills{
-            self.touch(Action::Move,skill.id,cancel[0],cancel[1])?;
-            self.pending_skills.push(PendingSkill{token:None,id:skill.id,deadline:now+0.035,pos:cancel});
-        }
-        Ok(())
-    }
     pub fn moba_stop_move(&mut self)->Result<()>{
         self.moba_walk_deadline=None;self.moba_move_target=None;self.moba_right_held=false;
         if self.joystick_keys.iter().any(|k|self.pressed.contains(k)){return Ok(())}
@@ -148,9 +155,8 @@ impl MappingEngine {
     }
     pub fn moba_move_down(&mut self,cursor:[f64;2],now:f64)->Result<()>{
         ensure!(cursor[0].is_finite()&&cursor[1].is_finite(),"鼠标坐标必须为有限数字");
-        let cursor=[cursor[0].clamp(0.,1.),cursor[1].clamp(0.,1.)];self.moba_cursor=Some(cursor);
+        let cursor=[cursor[0].clamp(0.,1.),cursor[1].clamp(0.,1.)];
         let Some(moba)=self.profile.moba.as_ref().filter(|m|m.enabled).cloned()else{return Ok(())};
-        if moba.right_click_cancel_skill&&!self.aiming_skills.is_empty(){self.cancel_aiming_skills(now)?;}
         self.moba_right_held=true;self.moba_right_started=now;
         let ([ux,uy],dist)=self.moba_vector(cursor);
         if dist<=moba.deadzone{self.moba_walk_deadline=None;self.moba_move_target=None;self.up(0,moba.joystick_center)?;self.joystick_motion=None;return Ok(())}
@@ -168,16 +174,7 @@ impl MappingEngine {
     }
     pub fn moba_cursor_move(&mut self,cursor:[f64;2],now:f64)->Result<()>{
         ensure!(cursor[0].is_finite()&&cursor[1].is_finite(),"鼠标坐标必须为有限数字");
-        let cursor=[cursor[0].clamp(0.,1.),cursor[1].clamp(0.,1.)];self.moba_cursor=Some(cursor);
-        if !self.aiming_skills.is_empty(){
-            let active:Vec<_>=self.aiming_skills.values().map(|s|(s.id,s.binding.clone())).collect();
-            for (id,binding) in active{
-                let target=self.moba_skill_target(&binding);
-                if self.touches.get(&id).is_none_or(|p|(p[0]-target[0]).abs().max((p[1]-target[1]).abs())>1e-6){
-                    self.touch(Action::Move,id,target[0],target[1])?;
-                }
-            }
-        }
+        let cursor=[cursor[0].clamp(0.,1.),cursor[1].clamp(0.,1.)];
         if self.moba_right_held{
             if let Some(moba)=self.profile.moba.as_ref().filter(|m|m.enabled).cloned(){
                 let ([ux,uy],dist)=self.moba_vector(cursor);
@@ -194,7 +191,7 @@ impl MappingEngine {
     }
     pub fn tick(&mut self,now:f64)->Result<()> {
         ensure!(now.is_finite(),"tick 时间必须为有限数字");let mut index=0;while index<self.taps.len(){if now>=self.taps[index].deadline{self.up(self.taps[index].id,[0.;2])?;self.taps.remove(index);}else{index+=1;}}
-        let mut p_idx=0;while p_idx<self.pending_skills.len(){if now>=self.pending_skills[p_idx].deadline{let done=self.pending_skills.remove(p_idx);self.up(done.id,done.pos)?;}else{p_idx+=1;}}
+        self.update_radial(now);
         if self.look_pending!=[0.;2]{self.drain_look(now)?;}
         if self.touches.contains_key(&1)&&self.look_pending==[0.;2]&&self.profile.motion.look_idle_ms>0.&&now-self.look_last_input>=self.profile.motion.look_idle_ms/1000.{self.reset_look()?;}
         if !self.joystick_keys.is_empty()&&(self.joystick_keys.iter().any(|k|self.pressed.contains(k))||(!self.profile.is_moba()&&self.touches.contains_key(&0))){self.update_joystick(now,true)?;}
@@ -210,8 +207,9 @@ impl MappingEngine {
         }Ok(())
     }
     pub fn release_all(&mut self)->Result<()> {
-        let touches:Vec<_>=self.touches.iter().map(|(id,p)|(*id,*p)).collect();let mut error=None;
+        let mut error = self.cancel_radial().err();
+        let touches:Vec<_>=self.touches.iter().map(|(id,p)|(*id,*p)).collect();
         for (id,[x,y]) in touches{if let Err(e)=self.touch(Action::Up,id,x,y){if error.is_none(){error=Some(e);}}}
-        self.pressed.clear();self.physical.clear();self.order.clear();self.holds.clear();self.taps.clear();self.aiming_skills.clear();self.pending_skills.clear();self.moba_right_held=false;self.moba_walk_deadline=None;self.moba_move_target=None;self.sprint_started=None;self.sprint_amount=0.;self.joystick_motion=None;self.look_ready_at=0.;self.look_pending=[0.;2];if !self.touches.contains_key(&1){self.look_position=self.profile.mouse.origin;}if let Some(e)=error{Err(e)}else{Ok(())}
+        self.pressed.clear();self.physical.clear();self.order.clear();self.holds.clear();self.taps.clear();self.moba_right_held=false;self.moba_walk_deadline=None;self.moba_move_target=None;self.sprint_started=None;self.sprint_amount=0.;self.joystick_motion=None;self.look_ready_at=0.;self.look_pending=[0.;2];if !self.touches.contains_key(&1){self.look_position=self.profile.mouse.origin;}if let Some(e)=error{Err(e)}else{Ok(())}
     }
 }

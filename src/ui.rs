@@ -18,15 +18,15 @@ use crate::{
     dialogs::SettingsDialog,
     editor_ui::EditorWindow,
     embedded::{IS_STANDALONE, app_icon_rgba},
-    profile::{Profile, ProfileTemplate},
+    profile::{HoldMode, Profile, ProfileTemplate},
     storage::{
         ProfileEntry, ProfileSession, sanitize_profile_stem, save_profile, scan_profiles,
     },
     theme::{
-        ACCENT, ACCENT_SOFT, BADGE_IDLE_BG, BG, BORDER, DANGER, DANGER_SOFT, LOG_BG, MUTED,
-        SIDEBAR, SIDEBAR_ACTIVE, SIDEBAR_MUTED, SIDEBAR_TEXT, SUCCESS, SUCCESS_SOFT, TEXT,
-        card_frame, danger_button, fluent_toggle, keycap_badge, primary_button, quiet_button,
-        setup_fonts_and_style, status_pill,
+        ACCENT, ACCENT_SOFT, BADGE_IDLE_BG, BORDER, CARD, DANGER, DANGER_SOFT, MUTED, PANEL, RAIL,
+        SIDEBAR_TEXT, SPACE, SUCCESS, SUCCESS_SOFT, TEXT_SOFT, WARN, IconKind, card_frame,
+        danger_button, divider, fluent_toggle, icon, inner_frame, keycap_badge, metric_tile,
+        primary_button, quiet_button, setup_fonts_and_style, status_pill,
     },
     tray::{TrayAction, trim_working_set},
     updater::{
@@ -109,6 +109,7 @@ pub struct App {
     smoke_exit: Option<Duration>,
     smoke_screenshot: Option<PathBuf>,
     smoke_requested: bool,
+    profile_pending: Option<PathBuf>,
 }
 
 impl App {
@@ -183,6 +184,7 @@ impl App {
             smoke_exit: None,
             smoke_screenshot: None,
             smoke_requested: false,
+            profile_pending: None,
         };
         app.backend.request(Command::Refresh);
         app.start_check_update();
@@ -472,12 +474,57 @@ impl App {
             )
         };
 
-        // 1. Device & Mirror & Capture main action card
+        ui.add_space(4.);
+
+        /* --- KPI strip --- */
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing.x = 14.;
+            let (fps_text, skipped) = {
+                let m = self.backend.status.lock().unwrap().metrics.clone();
+                (
+                    m.rendered_fps
+                        .map(|f| format!("{f:.0}"))
+                        .unwrap_or_else(|| "--".into()),
+                    m.skipped_frames.unwrap_or(0),
+                )
+            };
+            metric_tile(
+                ui,
+                "实时帧率",
+                &format!("{fps_text} FPS"),
+                if skipped == 0 { "流畅" } else { "丢帧" },
+                if skipped == 0 { SUCCESS } else { WARN },
+            );
+            let res_text = dev_size
+                .map(|[w, h]| format!("{w}×{h}"))
+                .unwrap_or_else(|| "--".into());
+            metric_tile(ui, "设备分辨率", &res_text, "手机屏幕", TEXT_SOFT);
+            let fps_cap = max_fps
+                .map(|f| format!("{f} Hz"))
+                .unwrap_or_else(|| "未采样".into());
+            metric_tile(ui, "刷新上限", &fps_cap, "硬件支持", TEXT_SOFT);
+            let stats = self.backend.scheduler.stats();
+            metric_tile(
+                ui,
+                "Touch 发送",
+                &format!("{}", stats.sent),
+                &format!("P95 {:.2}ms", stats.send_p95_ms),
+                if stats.send_p95_ms < 4.0 { SUCCESS } else { WARN },
+            );
+        });
+        ui.add_space(SPACE);
+
+        /* --- device card --- */
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("设备连接与投屏控制").size(15.0).strong());
+                    ui.horizontal(|ui| {
+                        icon(ui, IconKind::Phone, 18., if connected { ACCENT } else { MUTED });
+                        ui.add_space(8.);
+                        ui.label(RichText::new("设备与连接").size(15.5).strong());
+                    });
+                    ui.add_space(6.);
                     let sub = if connected {
                         let spec = match (dev_size, max_fps) {
                             (Some([w, h]), Some(hz)) => format!("{w}×{h} · {hz}Hz"),
@@ -490,19 +537,54 @@ impl App {
                             format!("{spec} · {usb_label}")
                         }
                     } else {
-                        "USB 连接手机并允许调试后点击「连接」".into()
+                        "插入 USB 并允许调试，然后点击右侧连接".into()
                     };
                     ui.label(RichText::new(sub).size(12.0).color(MUTED));
+                    ui.add_space(6.);
+                    if let Some(serial) = serial_opt.as_ref() {
+                        ui.label(
+                            RichText::new(format!("序列号 {serial}"))
+                                .size(11.0)
+                                .color(MUTED)
+                                .family(egui::FontFamily::Monospace),
+                        );
+                    }
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let select_width = 170.;
+                    egui::ComboBox::from_id_salt("home_device_combo")
+                        .selected_text(
+                            RichText::new(if self.selected_device.is_empty() {
+                                "自动选择设备".to_owned()
+                            } else {
+                                self.selected_device.clone()
+                            })
+                            .color(ACCENT),
+                        )
+                        .width(select_width)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(
+                                &mut self.selected_device,
+                                String::new(),
+                                "自动选择",
+                            );
+                            for d in &self.devices {
+                                ui.selectable_value(
+                                    &mut self.selected_device,
+                                    d.clone(),
+                                    d.clone(),
+                                );
+                            }
+                        });
+                    ui.add_space(8.);
                     if connected {
+                        if !is_wireless && ui.add_enabled(!busy, quiet_button("切无线")).clicked() {
+                            self.backend.stop_capture();
+                            self.backend.request(Command::SwitchToWireless);
+                        }
                         if ui.add_enabled(!busy, quiet_button("断开")).clicked() {
                             self.backend.stop_capture();
                             self.backend.request(Command::Disconnect);
-                        }
-                        if !is_wireless && ui.add_enabled(!busy, quiet_button("切无线(拔线玩)")).clicked() {
-                            self.backend.stop_capture();
-                            self.backend.request(Command::SwitchToWireless);
                         }
                     } else if ui.add_enabled(!busy, primary_button("连接设备")).clicked() {
                         let preferred =
@@ -515,32 +597,50 @@ impl App {
                     if ui.add_enabled(!busy, quiet_button("刷新")).clicked() {
                         self.backend.request(Command::Refresh);
                     }
-                    let selected_label = if self.selected_device.is_empty() {
-                        "自动选择设备".to_owned()
-                    } else {
-                        self.selected_device.clone()
-                    };
-                    egui::ComboBox::from_id_salt("home_device_combo")
-                        .selected_text(selected_label)
-                        .width(155.)
-                        .show_ui(ui, |ui| {
-                            ui.selectable_value(&mut self.selected_device, String::new(), "自动选择");
-                            for d in &self.devices {
-                                ui.selectable_value(&mut self.selected_device, d.clone(), d);
-                            }
-                        });
                 });
             });
 
-            ui.add_space(12.);
-            ui.columns(3, |cols| {
+            ui.add_space(14.);
+            divider(ui);
+
+            /* pipeline */
+            ui.columns(5, |cols| {
+                let stage = |col: &mut egui::Ui, label: &str, desc: &str, tone: Color32| {
+                    col.vertical(|ui| {
+                        ui.horizontal(|ui| {
+                            icon(ui, IconKind::Dot, 8., tone);
+                            ui.add_space(6.);
+                            ui.label(RichText::new(label).size(12.5).strong());
+                        });
+                        ui.add_space(3.);
+                        ui.label(RichText::new(desc).size(11.0).color(MUTED));
+                    });
+                };
+                let mirror_desc = if mirror_active { "运行中" } else { "未启动" };
+                let capture_desc = if capturing { "锁定键鼠" } else { "已释放" };
+                let full_desc = if self.video.fullscreen { "全屏显示中" } else { "窗口模式" };
+                let radial_keys: Vec<String> = self
+                    .profile
+                    .bindings
+                    .iter()
+                    .filter(|(_, b)| b.kind == "hold" && b.hold_mode == HoldMode::Radial)
+                    .map(|(key, _)| key.clone())
+                    .collect();
+                let (pill_desc, pill_tone) = if let Some(key) = radial_keys.first() {
+                    if radial_keys.len() > 1 {
+                        (format!("{} 等 {} 个键", key, radial_keys.len()), ACCENT)
+                    } else {
+                        (format!("{} 已配置", key), ACCENT)
+                    }
+                } else {
+                    ("未配置打药键".into(), MUTED)
+                };
+
                 if mirror_active {
-                    if cols[0]
-                        .add_enabled(!busy, quiet_button("停止镜像（保持连接）"))
-                        .clicked()
-                    {
+                    if cols[0].add_enabled(!busy, quiet_button("重启镜像")).clicked() {
+                        self.video_dirty = false;
                         self.backend.stop_capture();
-                        self.backend.request(Command::StopMirror);
+                        self.backend.request(Command::Mirror(self.video.clone()));
                     }
                 } else if cols[0]
                     .add_enabled(!busy && connected, primary_button("启动画面镜像"))
@@ -549,24 +649,33 @@ impl App {
                     self.video_dirty = false;
                     self.backend.request(Command::Mirror(self.video.clone()));
                 }
+                stage(
+                    &mut cols[0],
+                    "画面镜像",
+                    mirror_desc,
+                    if mirror_active { SUCCESS } else { MUTED },
+                );
 
                 if capturing {
-                    if cols[1]
-                        .add(danger_button("暂停捕获 · F12"))
-                        .clicked()
-                    {
+                    if cols[1].add(danger_button("暂停捕获")).clicked() {
                         let res = self.backend.toggle_capture().map(|_| ());
                         self.report(res);
                     }
                 } else if cols[1]
-                    .add_enabled(mirror_ready, primary_button("开启捕获 · F12"))
+                    .add_enabled(mirror_ready, primary_button("开启捕获"))
                     .clicked()
                 {
                     let res = self.backend.toggle_capture().map(|_| ());
                     self.report(res);
                 }
+                stage(
+                    &mut cols[1],
+                    "键鼠捕获",
+                    capture_desc,
+                    if capturing { SUCCESS } else { MUTED },
+                );
 
-                let finger_lbl = format!("手指模式：{} · {}", if finger { "开" } else { "关" }, self.profile.primary);
+                let finger_lbl = format!("自由触控 {}", if finger { "开" } else { "关" });
                 if cols[2]
                     .add_enabled(mirror_ready, quiet_button(&finger_lbl))
                     .clicked()
@@ -574,64 +683,85 @@ impl App {
                     let res = self.backend.toggle_finger();
                     self.report(res);
                 }
+                if cols[2].add_enabled(mirror_ready && !busy, egui::Button::new("设置自由触控开关键").small()).clicked() {
+                    self.backend.request(Command::Edit(EditKind::Editor));
+                }
+                let finger_key_desc=self.profile.finger_toggle_key.as_deref().map_or("开关键未设置".to_owned(),|key|format!("开关键：{key}"));
+                stage(&mut cols[2], "自由触控", &finger_key_desc, TEXT_SOFT);
+
+                if cols[3]
+                    .add_enabled(mirror_ready && !radial_keys.is_empty(), quiet_button("打药键"))
+                    .clicked()
+                {
+                    self.backend.request(Command::Edit(EditKind::Editor));
+                }
+                stage(&mut cols[3], "打药轮盘", pill_desc.as_str(), pill_tone);
+
+                let fullscreen_label = if self.video.fullscreen { "退出全屏" } else { "全屏显示" };
+                if cols[4]
+                    .add_enabled(mirror_ready && !busy, quiet_button(fullscreen_label))
+                    .clicked()
+                {
+                    self.video.fullscreen = !self.video.fullscreen;
+                    self.backend.request(Command::Video(self.video.clone(), false));
+                }
+                stage(
+                    &mut cols[4],
+                    "全屏窗口",
+                    full_desc,
+                    if self.video.fullscreen { ACCENT } else { MUTED },
+                );
             });
 
             if mirror_active {
-                ui.add_space(8.);
-                ui.label(
-                    RichText::new(format!("{} · {}", self.video.summary(), metrics_summary))
-                        .size(11.5)
-                        .color(MUTED),
-                );
-            }
-            if is_wireless && self.video.bitrate_mbps > 16 {
-                ui.add_space(6.);
+                ui.add_space(12.);
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("当前为无线连接，建议降低码率以获得更稳的 5GHz 低延迟。")
+                        RichText::new(format!("{} · {}", self.video.summary(), metrics_summary))
                             .size(11.5)
-                            .color(ACCENT),
+                            .color(MUTED),
                     );
-                    if ui
-                        .add_enabled(!busy, quiet_button("应用无线推荐画质 (1920px / 60FPS / 12Mbps)"))
-                        .clicked()
-                    {
-                        self.video.max_size = 1920;
-                        self.video.max_fps = 60;
-                        self.video.bitrate_mbps = 12;
-                        self.video_dirty = false;
-                        self.backend.stop_capture();
-                        self.backend.request(Command::Video(self.video.clone(), mirror_active));
-                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if self.video_dirty
+                            && ui
+                                .add_enabled(!busy, primary_button("重启镜像以应用改动"))
+                                .clicked()
+                        {
+                            self.video_dirty = false;
+                            self.backend.stop_capture();
+                            self.backend.request(Command::Video(self.video.clone(), true));
+                        }
+                    });
                 });
             }
         });
+        ui.add_space(SPACE);
 
-        ui.add_space(10.);
-
-        // 2. Active profile quick switcher
+        /* --- profile card --- */
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            let mut chosen_path: Option<PathBuf> = None;
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("当前键位方案").size(14.5).strong());
+                    ui.horizontal(|ui| {
+                        icon(ui, IconKind::Keyboard, 18., ACCENT);
+                        ui.add_space(8.);
+                        ui.label(RichText::new("当前键位方案").size(15.5).strong());
+                    });
+                    ui.add_space(6.);
                     let mode_tip = if self.profile.is_moba() {
-                        "LOL 模式：左键平A · 右键移动 · S 急停 · Q/W/E 指向施法 · F 闪现 · Shift+左键点界面"
+                        "MOBA 模式：指向施法 · 右键移动 · 左键攻击"
                     } else if self.profile.mouse.pointer_click {
                         "桌面指针模式：左键直点 · WASD 摇杆"
                     } else {
-                        "FPS 视角模式：鼠标锁视角 · WASD 摇杆 · Tab/M 自动手指模式"
+                        "FPS 视角模式：鼠标锁视角 · WASD 摇杆"
                     };
                     ui.label(RichText::new(mode_tip).size(12.0).color(MUTED));
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.add_enabled(!busy, quiet_button("按键编辑器")).clicked() {
-                        self.backend.request(Command::Edit(EditKind::Editor));
-                    }
+                    let combo_w = 200.;
                     egui::ComboBox::from_id_salt("home_profile_combo")
                         .selected_text(RichText::new(self.profile.name()).color(ACCENT))
-                        .width(195.)
+                        .width(combo_w)
                         .show_ui(ui, |ui| {
                             for entry in &self.profile_list {
                                 let selected = entry.path == self.path;
@@ -640,35 +770,31 @@ impl App {
                                     .clicked()
                                     && !selected
                                 {
-                                    chosen_path = Some(entry.path.clone());
+                                    self.profile_pending = Some(entry.path.clone());
                                 }
                             }
                         });
+                    ui.add_space(8.);
+                    if ui.add_enabled(!busy, primary_button("按键编辑器")).clicked() {
+                        self.backend.request(Command::Edit(EditKind::Editor));
+                    }
                 });
             });
-            if let Some(path) = chosen_path {
-                if !busy {
-                    self.backend.stop_capture();
-                    self.backend.request(Command::OpenProfile(path));
-                }
-            }
         });
+        ui.add_space(SPACE);
 
-        ui.add_space(10.);
-
-        // 3. Common toggles (Overlay + Click Markers + Screen Off + Audio)
+        /* --- experience toggles --- */
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("常用体验开关").size(14.5).strong());
-            ui.add_space(8.);
+            ui.label(RichText::new("体验开关").size(15.5).strong());
+            ui.add_space(10.);
 
-            // Overlay keys + opacity
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("画面键位显示").size(13.5).strong());
+                    ui.label(RichText::new("画面键位叠加").size(13.0).strong());
                     ui.label(
-                        RichText::new("在投屏画面叠加鼠标穿透键位提示，熟悉后可关闭。")
-                            .size(11.5)
+                        RichText::new("在投屏画面上显示键位提示，熟悉后可关闭")
+                            .size(11.0)
                             .color(MUTED),
                     );
                 });
@@ -678,7 +804,7 @@ impl App {
                         let res = self.backend.set_overlay(show);
                         self.report(res);
                     }
-                    ui.add_space(8.);
+                    ui.add_space(10.);
                     let slider = ui.add(
                         egui::Slider::new(&mut self.overlay_opacity, 0.30..=1.0)
                             .fixed_decimals(0)
@@ -694,18 +820,14 @@ impl App {
                     }
                 });
             });
+            divider(ui);
 
-            ui.add_space(6.);
-            ui.separator();
-            ui.add_space(6.);
-
-            // Click markers
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("鼠标点击标识（LOL 定位动画 + 实时摇杆绿点）").size(13.5).strong());
+                    ui.label(RichText::new("点击特效").size(13.0).strong());
                     ui.label(
-                        RichText::new("右键绿色收缩箭头、左键红圈，并在摇杆显示实时落点排查断触。")
-                            .size(11.5)
+                        RichText::new("右键收缩箭头、左键红圈与摇杆落点，用于排查断触")
+                            .size(11.0)
                             .color(MUTED),
                     );
                 });
@@ -717,18 +839,14 @@ impl App {
                     }
                 });
             });
+            divider(ui);
 
-            ui.add_space(6.);
-            ui.separator();
-            ui.add_space(6.);
-
-            // Screen off (instant!)
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("投屏时关闭手机屏幕（息屏省电）").size(13.5).strong());
+                    ui.label(RichText::new("投屏时息屏").size(13.0).strong());
                     ui.label(
-                        RichText::new("镜像就绪自动息屏防发热烧屏，停镜像或退出自动亮屏（投屏中实时生效）。")
-                            .size(11.5)
+                        RichText::new("镜像就绪自动关闭手机屏幕，防发热烧屏")
+                            .size(11.0)
                             .color(MUTED),
                     );
                 });
@@ -738,42 +856,44 @@ impl App {
                     }
                 });
             });
+            divider(ui);
 
-            ui.add_space(6.);
-            ui.separator();
-            ui.add_space(6.);
-
-            // Audio forwarding
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("转发手机音频到电脑播放").size(13.5).strong());
+                    ui.label(RichText::new("手机音频转发").size(13.0).strong());
                     ui.label(
-                        RichText::new("手机声音走电脑耳机/音箱并静音手机（Android 11+，修改后需重启镜像）。")
-                            .size(11.5)
+                        RichText::new("手机声音走电脑播放（Android 11+，需重启镜像）")
+                            .size(11.0)
                             .color(MUTED),
                     );
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if fluent_toggle(ui, &mut self.video.forward_audio).changed() && !busy {
+                    if fluent_toggle(ui, &mut self.video.forward_audio).changed() {
                         self.video_dirty = true;
                         self.backend.request(Command::Video(self.video.clone(), false));
                     }
                 });
             });
 
-            if self.video_dirty && mirror_active {
-                ui.add_space(8.);
+            if is_wireless && self.video.bitrate_mbps > 16 {
+                divider(ui);
                 ui.horizontal(|ui| {
+                    icon(ui, IconKind::Dot, 8., WARN);
+                    ui.add_space(8.);
                     ui.label(
-                        RichText::new("音频/画质设置已保存，点击重启镜像生效。")
-                            .size(12.0)
-                            .color(ACCENT),
+                        RichText::new("当前为无线连接，建议降低码率以获得更稳的 5GHz 低延迟。")
+                            .size(11.5)
+                            .color(WARN),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!busy, primary_button("立即重启镜像")).clicked() {
+                        if ui.add_enabled(!busy, quiet_button("应用推荐画质")).clicked() {
+                            self.video.max_size = 1920;
+                            self.video.max_fps = 60;
+                            self.video.bitrate_mbps = 12;
                             self.video_dirty = false;
                             self.backend.stop_capture();
-                            self.backend.request(Command::Video(self.video.clone(), true));
+                            self.backend
+                                .request(Command::Video(self.video.clone(), mirror_active));
                         }
                     });
                 });
@@ -783,6 +903,9 @@ impl App {
 
     fn profiles_page(&mut self, ui: &mut egui::Ui) {
         let busy = self.backend.busy.load(Ordering::Acquire);
+        ui.add_space(4.);
+
+        /* --- active profile --- */
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             let prof_file = self
@@ -796,7 +919,12 @@ impl App {
 
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("方案管理").size(15.0).strong());
+                    ui.horizontal(|ui| {
+                        icon(ui, IconKind::Profiles, 18., ACCENT);
+                        ui.add_space(8.);
+                        ui.label(RichText::new("方案管理").size(15.5).strong());
+                    });
+                    ui.add_space(6.);
                     ui.label(
                         RichText::new("支持多游戏独立方案切换、模板新建与导入。")
                             .size(12.0)
@@ -807,6 +935,7 @@ impl App {
                     if ui.add(quiet_button("刷新")).clicked() {
                         self.refresh_profiles();
                     }
+                    ui.add_space(8.);
                     egui::ComboBox::from_id_salt("profile_selector")
                         .selected_text(RichText::new(selected_label).color(ACCENT))
                         .width(240.)
@@ -828,7 +957,7 @@ impl App {
                 }
             }
 
-            ui.add_space(10.);
+            ui.add_space(12.);
             ui.horizontal_wrapped(|ui| {
                 if ui.add_enabled(!busy, primary_button("新建(模板)")).clicked() {
                     let mut idx = self.profile_list.len() + 1;
@@ -866,7 +995,6 @@ impl App {
                         error: String::new(),
                     });
                 }
-                // One-click reset for built-in moba_hok.json / default.json
                 let reset_tpl = match prof_file.as_str() {
                     "moba_hok.json" => Some(ProfileTemplate::MobaLol),
                     "default.json" => Some(ProfileTemplate::FpsDefault),
@@ -919,42 +1047,42 @@ impl App {
                     }
                 }
             });
+        });
+        ui.add_space(SPACE);
 
-            ui.add_space(12.);
-            ui.columns(4, |cols| {
-                if cols[0]
-                    .add_enabled(!busy, quiet_button("按键编辑器"))
-                    .clicked()
-                {
+        /* --- editors --- */
+        card_frame().show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("配置工具").size(15.5).strong());
+            ui.add_space(10.);
+            ui.horizontal_wrapped(|ui| {
+                if ui.add_enabled(!busy, primary_button("按键编辑器")).clicked() {
                     self.backend.request(Command::Edit(EditKind::Editor));
                 }
-                if cols[1]
-                    .add_enabled(!busy, quiet_button("鼠标灵敏度"))
-                    .clicked()
-                {
+                if ui.add_enabled(!busy, quiet_button("鼠标灵敏度")).clicked() {
                     self.backend.request(Command::Edit(EditKind::Sensitivity));
                 }
-                if cols[2]
-                    .add_enabled(!busy, quiet_button("端游灵敏度对齐"))
-                    .clicked()
-                {
+                if ui.add_enabled(!busy, quiet_button("端游灵敏度对齐")).clicked() {
                     self.backend.request(Command::Edit(EditKind::Alignment));
                 }
-                if cols[3]
-                    .add_enabled(!busy, quiet_button("触控手感"))
-                    .clicked()
-                {
+                if ui.add_enabled(!busy, quiet_button("触控手感")).clicked() {
                     self.backend.request(Command::Edit(EditKind::Motion));
                 }
             });
         });
+        ui.add_space(SPACE);
 
-        ui.add_space(10.);
+        /* --- coordinate picker --- */
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("拾取坐标").size(14.0).strong());
+                    ui.horizontal(|ui| {
+                        icon(ui, IconKind::Dot, 8., ACCENT);
+                        ui.add_space(8.);
+                        ui.label(RichText::new("拾取坐标").size(14.0).strong());
+                    });
+                    ui.add_space(6.);
                     ui.label(
                         RichText::new("开启后在指针或 MOBA 模式下左键点击画面仅记录归一化坐标，不发送点击。")
                             .size(12.0)
@@ -985,6 +1113,8 @@ impl App {
         };
         let max_edge = dev_size.map(|[w, h]| w.max(h));
 
+        ui.add_space(4.);
+
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             let mut changed = false;
@@ -1002,7 +1132,12 @@ impl App {
 
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
-                    ui.label(RichText::new("投屏画质与设备上限").size(15.0).strong());
+                    ui.horizontal(|ui| {
+                        icon(ui, IconKind::Video, 18., ACCENT);
+                        ui.add_space(8.);
+                        ui.label(RichText::new("投屏画质与设备上限").size(15.5).strong());
+                    });
+                    ui.add_space(6.);
                     let spec_txt = match (dev_size, max_hz) {
                         (Some([w, h]), Some(hz)) => {
                             format!("当前设备屏幕：{w} × {h} · 最高刷新率 {hz} Hz")
@@ -1010,7 +1145,9 @@ impl App {
                         (Some([w, h]), None) => format!("当前设备屏幕：{w} × {h}"),
                         _ => "连接设备后将自动标注手机最大分辨率与最高刷新率".into(),
                     };
-                    ui.label(RichText::new(spec_txt).size(12.0).color(if connected { ACCENT } else { MUTED }));
+                    ui.label(
+                        RichText::new(spec_txt).size(12.0).color(if connected { ACCENT } else { MUTED }),
+                    );
                 });
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if fluent_toggle(ui, &mut self.video.low_latency).changed() {
@@ -1100,16 +1237,18 @@ impl App {
             }
 
             if self.video_dirty {
-                ui.add_space(10.);
+                ui.add_space(12.);
                 ui.horizontal(|ui| {
+                    icon(ui, IconKind::Dot, 8., ACCENT);
+                    ui.add_space(8.);
                     ui.label(
-                        RichText::new("配置已保存，重启镜像后生效。")
-                            .size(12.0)
-                            .color(ACCENT),
+                        RichText::new("配置已保存，重启镜像后生效。").size(12.0).color(ACCENT),
                     );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui
-                            .add_enabled(!busy && connected, primary_button(if mirror_active { "立即重启镜像" } else { "启动镜像" }))
+                            .add_enabled(!busy && connected, primary_button(
+                                if mirror_active { "立即重启镜像" } else { "启动镜像" },
+                            ))
                             .clicked()
                         {
                             self.video_dirty = false;
@@ -1120,28 +1259,34 @@ impl App {
                 });
             }
 
-            ui.add_space(10.);
-            ui.separator();
-            ui.add_space(8.);
+            ui.add_space(14.);
+            divider(ui);
             let stats = self.backend.scheduler.stats();
-            ui.label(
-                RichText::new(format!(
-                    "{metrics_summary} · 已发 {} · 合并 {} · 排队 {} · 发送 P95 {:.2}ms",
-                    stats.sent, stats.coalesced, stats.pending, stats.send_p95_ms
-                ))
-                .size(11.5)
-                .color(MUTED),
-            );
+            ui.horizontal_wrapped(|ui| {
+                ui.label(
+                    RichText::new(metrics_summary).size(11.5).color(MUTED),
+                );
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(format!(
+                            "已发 {} · 合并 {} · 排队 {} · P95 {:.2}ms",
+                            stats.sent, stats.coalesced, stats.pending, stats.send_p95_ms
+                        ))
+                        .size(11.5)
+                        .color(MUTED),
+                    );
+                });
+            });
         });
+        ui.add_space(SPACE);
 
-        ui.add_space(10.);
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(RichText::new("关闭窗口时最小化到系统托盘").size(14.0).strong());
                     ui.label(
-                        RichText::new("点击右上角 × 收进任务栏托盘低内存后台运行（停止界面渲染），右键托盘图标可彻底退出。")
+                        RichText::new("点击右上角 × 收进任务栏托盘低内存后台运行，右键托盘图标可彻底退出。")
                             .size(12.0)
                             .color(MUTED),
                     );
@@ -1162,39 +1307,37 @@ impl App {
             self.log_text = self.log_lines.iter().cloned().collect::<Vec<_>>().join("\n");
             self.log_dirty = false;
         }
+        ui.add_space(4.);
+
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
-            ui.label(RichText::new("快捷键").size(14.5).strong());
-            ui.add_space(6.);
-            let finger_keys = if self.profile.toggle.is_empty() {
-                self.profile.primary.clone()
-            } else {
-                format!("{} 或 {}", self.profile.primary, self.profile.toggle)
-            };
+            ui.label(RichText::new("快捷键").size(15.5).strong());
+            ui.add_space(10.);
             for (title, desc, keys) in [
-                ("开启 / 暂停捕获", "全局双态开关，隐藏在系统托盘时同样生效。", vec!["F12"]),
                 ("紧急停止捕获", "任意场景强制释放键鼠控制权。", vec!["Ctrl", "Alt", "Q"]),
-                ("切换手指模式", "单按切换自由触控，可在按键编辑器中改绑。", vec![finger_keys.as_str()]),
-                ("取消施法 / 关闭面板", "MOBA 瞄准技能时取消施法；FPS 模式下关闭背包/地图。", vec!["Esc"]),
+                ("自定义键位", "捕获一个按键，再选择它要执行的功能。", vec!["点击", "长按", "打药轮盘", "摇杆"]),
+                ("全屏显示", "镜像运行中即时切换无边框全屏或窗口。", vec!["控制台"]),
             ] {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(title).size(13.0).strong());
-                    ui.label(RichText::new(desc).size(12.0).color(MUTED));
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new(title).size(13.0).strong());
+                        ui.label(RichText::new(desc).size(11.5).color(MUTED));
+                    });
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         for k in keys.into_iter().rev() {
                             keycap_badge(ui, k);
                         }
                     });
                 });
-                ui.add_space(4.);
+                ui.add_space(6.);
             }
         });
+        ui.add_space(SPACE);
 
-        ui.add_space(10.);
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
-                ui.label(RichText::new("运行日志").size(14.5).strong());
+                ui.label(RichText::new("运行日志").size(15.5).strong());
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui.add(quiet_button("清空")).clicked() {
                         self.log_lines.clear();
@@ -1206,37 +1349,34 @@ impl App {
                     }
                 });
             });
-            ui.add_space(8.);
+            ui.add_space(10.);
             let avail_h = (ui.available_height() - 90.).max(220.);
-            egui::Frame::NONE
-                .fill(LOG_BG)
-                .stroke(Stroke::new(1.0_f32, BORDER))
-                .corner_radius(CornerRadius::same(6))
-                .inner_margin(12)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.set_height(avail_h);
-                    egui::ScrollArea::vertical()
-                        .stick_to_bottom(true)
-                        .show(ui, |ui| {
-                            let mut view = self.log_text.as_str();
-                            ui.add(
-                                egui::TextEdit::multiline(&mut view)
-                                    .desired_width(f32::INFINITY)
-                                    .font(egui::TextStyle::Monospace),
-                            );
-                        });
-                });
+            inner_frame().show(ui, |ui| {
+                ui.set_width(ui.available_width());
+                ui.set_height(avail_h);
+                egui::ScrollArea::vertical()
+                    .stick_to_bottom(true)
+                    .show(ui, |ui| {
+                        let mut view = self.log_text.as_str();
+                        ui.add(
+                            egui::TextEdit::multiline(&mut view)
+                                .desired_width(f32::INFINITY)
+                                .font(egui::TextStyle::Monospace),
+                        );
+                    });
+            });
         });
     }
 
     fn update_page(&mut self, ui: &mut egui::Ui) {
+        ui.add_space(4.);
+
         card_frame().show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
                 ui.vertical(|ui| {
                     ui.label(
-                        RichText::new(format!("PCC  v{}", APP_VERSION))
+                        RichText::new(format!("PCC v{}", APP_VERSION))
                             .size(15.5)
                             .strong(),
                     );
@@ -1261,11 +1401,7 @@ impl App {
                     if ui
                         .add_enabled(
                             !self.update_checking && !self.update_installing,
-                            quiet_button(if self.update_checking {
-                                "检查中…"
-                            } else {
-                                "立即检查更新"
-                            }),
+                            quiet_button(if self.update_checking { "检查中…" } else { "立即检查更新" }),
                         )
                         .clicked()
                     {
@@ -1290,9 +1426,8 @@ impl App {
             };
             ui.label(RichText::new(&self.update_status).color(status_col));
 
-            // Real-time download / verify / extract progress bar
             if let Some((ref stage, downloaded, total)) = self.update_progress {
-                ui.add_space(8.);
+                ui.add_space(10.);
                 let frac = match total {
                     Some(t) if t > 0 => (downloaded as f32 / t as f32).clamp(0.0, 1.0),
                     _ => 0.0,
@@ -1305,10 +1440,7 @@ impl App {
                         t as f64 / (1024.0 * 1024.0)
                     ),
                     Some(_) => stage.clone(),
-                    None => format!(
-                        "{stage}  ({:.2} MB)",
-                        downloaded as f64 / (1024.0 * 1024.0)
-                    ),
+                    None => format!("{stage}  ({:.2} MB)", downloaded as f64 / (1024.0 * 1024.0)),
                 };
                 ui.add(
                     egui::ProgressBar::new(frac)
@@ -1319,12 +1451,12 @@ impl App {
             }
 
             if !self.update_error.is_empty() {
-                ui.add_space(4.);
+                ui.add_space(6.);
                 ui.label(RichText::new(&self.update_error).size(12.0).color(DANGER));
             }
 
             if let Some((latest, has_update)) = self.update_latest.clone() {
-                ui.add_space(10.);
+                ui.add_space(12.);
                 ui.horizontal_wrapped(|ui| {
                     if has_update && latest.download_url.is_some() {
                         let btn_text = if self.update_installing {
@@ -1362,11 +1494,11 @@ impl App {
         });
 
         if let Some((latest, _)) = &self.update_latest {
-            ui.add_space(10.);
+            ui.add_space(SPACE);
             card_frame().show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 ui.horizontal_wrapped(|ui| {
-                    ui.label(RichText::new(&latest.name).size(14.5).strong());
+                    ui.label(RichText::new(&latest.name).size(15.5).strong());
                     status_pill(ui, &latest.tag, ACCENT_SOFT, ACCENT);
                     if !latest.published_at.is_empty() {
                         ui.label(
@@ -1386,7 +1518,7 @@ impl App {
                         .as_deref()
                         .map(|h| format!(" · SHA-256 {}…", &h[..h.len().min(12)]))
                         .unwrap_or_default();
-                    ui.add_space(4.);
+                    ui.add_space(6.);
                     ui.label(
                         RichText::new(format!("安装包：{asset}（{size_txt}{hash_txt}）"))
                             .size(12.0)
@@ -1394,16 +1526,15 @@ impl App {
                     );
                 }
                 if !latest.body.trim().is_empty() {
-                    ui.add_space(8.);
-                    egui::Frame::NONE
-                        .fill(LOG_BG)
-                        .stroke(Stroke::new(1.0_f32, BORDER))
-                        .corner_radius(CornerRadius::same(6))
-                        .inner_margin(12)
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.label(RichText::new(&latest.body).size(12.5).color(SIDEBAR_TEXT));
-                        });
+                    ui.add_space(10.);
+                    inner_frame().show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        egui::ScrollArea::vertical()
+                            .max_height(320.)
+                            .show(ui, |ui| {
+                                ui.label(RichText::new(&latest.body).size(12.5).color(SIDEBAR_TEXT));
+                            });
+                    });
                 }
             });
         }
@@ -1745,6 +1876,13 @@ impl eframe::App for App {
         if self.hidden_in_tray {
             return;
         }
+        if let Some(path) = self.profile_pending.take() {
+            if !self.backend.busy.load(Ordering::Acquire) {
+                self.backend.stop_capture();
+                self.backend.request(Command::OpenProfile(path));
+            }
+        }
+
         let ctx = ui.ctx().clone();
         let busy = self.backend.busy.load(Ordering::Acquire);
         let (mode, finger, capturing) = {
@@ -1752,125 +1890,184 @@ impl eframe::App for App {
             (input.mode.clone(), input.finger, input.capturing)
         };
         let connected = self.backend.status.lock().unwrap().serial.is_some();
-
-        let (badge_text, badge_bg, badge_fg) = if busy {
-            ("● 处理中", ACCENT_SOFT, ACCENT)
-        } else if capturing && self.profile.is_moba() && !finger {
-            ("● MOBA 捕获中", SUCCESS_SOFT, SUCCESS)
-        } else if capturing {
-            ("● 捕获中", SUCCESS_SOFT, SUCCESS)
-        } else if connected {
-            ("● 已连接", SUCCESS_SOFT, SUCCESS)
-        } else {
-            ("● 未连接", BADGE_IDLE_BG, MUTED)
+        let (mirror_active, metrics_summary, is_wireless) = {
+            let s = self.backend.status.lock().unwrap();
+            (
+                s.mirror,
+                s.metrics.summary(),
+                s.serial.as_deref().is_some_and(is_wireless_serial),
+            )
         };
 
-        // Clean single left sidebar with PCC brand logo
-        egui::Panel::left("pcc_sidebar")
-            .exact_size(196.)
+        /* -------------------- rail -------------------- */
+        egui::Panel::left("pcc_rail")
+            .exact_size(236.)
             .resizable(false)
             .frame(
                 egui::Frame::NONE
-                    .fill(SIDEBAR)
+                    .fill(RAIL)
                     .stroke(Stroke::new(1.0_f32, BORDER))
-                    .inner_margin(egui::Margin::symmetric(12, 16)),
+                    .inner_margin(egui::Margin::symmetric(14, 16)),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     if let Some(ref tex) = self.logo_texture {
-                        ui.add(egui::Image::new(tex).fit_to_exact_size(Vec2::splat(30.)));
+                        ui.add(egui::Image::new(tex).fit_to_exact_size(Vec2::new(38., 38.)));
                     }
+                    ui.add_space(10.);
                     ui.vertical(|ui| {
-                        ui.label(RichText::new("PCC").size(16.5).strong().color(TEXT));
+                        ui.label(RichText::new("PCC").size(18.).strong());
                         ui.label(
-                            RichText::new(format!("PC Controller · v{APP_VERSION}"))
+                            RichText::new(format!("v{APP_VERSION} · PC Controller"))
                                 .size(10.5)
-                                .color(SIDEBAR_MUTED),
+                                .color(MUTED),
                         );
                     });
                 });
-                ui.add_space(10.);
-                status_pill(ui, badge_text, badge_bg, badge_fg);
                 ui.add_space(14.);
+
+                let (badge_text, badge_bg, badge_fg) = if busy {
+                    ("处理中", ACCENT_SOFT, ACCENT)
+                } else if capturing {
+                    ("捕获中", SUCCESS_SOFT, SUCCESS)
+                } else if connected {
+                    ("已连接", SUCCESS_SOFT, SUCCESS)
+                } else {
+                    ("未连接", BADGE_IDLE_BG, MUTED)
+                };
+                ui.horizontal(|ui| {
+                    let dot = if capturing || connected { SUCCESS } else { MUTED };
+                    icon(ui, IconKind::Dot, 8., dot);
+                    ui.add_space(8.);
+                    status_pill(ui, badge_text, badge_bg, badge_fg);
+                });
+                ui.add_space(16.);
+                ui.separator();
+                ui.add_space(12.);
 
                 let has_new = self
                     .update_latest
                     .as_ref()
                     .is_some_and(|(_, has_update)| *has_update);
 
-                let draw_nav = |ui: &mut egui::Ui, active: bool, label: &str, dot: bool| {
-                    let (rect, resp) = ui.allocate_exact_size(
-                        Vec2::new(ui.available_width(), 36.),
+                for (kind, target, label) in [
+                    (IconKind::Console, NavPage::Home, "控制台"),
+                    (IconKind::Profiles, NavPage::Profiles, "键位方案"),
+                    (IconKind::Video, NavPage::Video, "投屏画质"),
+                    (IconKind::Logs, NavPage::Logs, "日志与热键"),
+                    (IconKind::Update, NavPage::Update, "版本更新"),
+                ] {
+                    let active = self.page == target;
+                    let (item_rect, item_resp) = ui.allocate_exact_size(
+                        Vec2::new(ui.available_width(), 40.),
                         egui::Sense::click(),
                     );
-                    let bg = if active {
-                        SIDEBAR_ACTIVE
-                    } else if resp.hovered() {
-                        Color32::from_rgb(0x23, 0x23, 0x27)
+                    let hovered = item_resp.hovered();
+                    let item_fill = if active {
+                        ACCENT_SOFT
+                    } else if hovered {
+                        CARD
                     } else {
                         Color32::TRANSPARENT
                     };
-                    ui.painter().rect_filled(rect, CornerRadius::same(6), bg);
+                    ui.painter().rect_filled(
+                        item_rect,
+                        CornerRadius::same(10),
+                        item_fill,
+                    );
                     if active {
                         ui.painter().rect_filled(
                             egui::Rect::from_min_size(
-                                Pos2::new(rect.left() + 3., rect.top() + 8.),
-                                Vec2::new(3., rect.height() - 16.),
+                                Pos2::new(item_rect.left(), item_rect.top() + 10.),
+                                Vec2::new(3., item_rect.height() - 20.),
                             ),
-                            CornerRadius::same(2),
+                            CornerRadius::same(0),
                             ACCENT,
                         );
                     }
+                    icon(
+                        ui,
+                        kind,
+                        17.,
+                        if active {
+                            ACCENT
+                        } else if hovered {
+                            TEXT_SOFT
+                        } else {
+                            SIDEBAR_TEXT
+                        },
+                    );
                     ui.painter().text(
-                        Pos2::new(rect.left() + 16., rect.center().y),
+                        Pos2::new(item_rect.left() + 36., item_rect.center().y),
                         egui::Align2::LEFT_CENTER,
                         label,
                         egui::FontId::proportional(13.5),
-                        if active { TEXT } else { SIDEBAR_TEXT },
+                        if active { ACCENT } else if hovered { TEXT_SOFT } else { SIDEBAR_TEXT },
                     );
-                    if dot {
+                    if target == NavPage::Update && has_new {
                         ui.painter().circle_filled(
-                            Pos2::new(rect.right() - 12., rect.center().y),
-                            4.0,
+                            Pos2::new(item_rect.right() - 14., item_rect.center().y),
+                            3.5,
                             ACCENT,
                         );
                     }
-                    resp
-                };
-
-                for (target, label, dot) in [
-                    (NavPage::Home, "控制台", false),
-                    (NavPage::Profiles, "键位方案", false),
-                    (NavPage::Video, "投屏画质", false),
-                    (NavPage::Logs, "日志与热键", false),
-                    (NavPage::Update, "版本更新", has_new),
-                ] {
-                    if draw_nav(ui, self.page == target, label, dot).clicked() {
+                    if item_resp.clicked() {
                         self.page = target;
                     }
                     ui.add_space(3.);
                 }
 
                 ui.with_layout(egui::Layout::bottom_up(egui::Align::Center), |ui| {
-                    if ui
-                        .add_sized(
-                            Vec2::new(ui.available_width(), 32.),
-                            danger_button("紧急停止 · Ctrl+Alt+Q"),
-                        )
-                        .clicked()
-                    {
-                        self.backend.emergency();
-                    }
+                    ui.add_sized(
+                        Vec2::new(ui.available_width(), 40.),
+                        danger_button("紧急停止 · Ctrl+Alt+Q"),
+                    );
                 });
             });
 
-        // Compact bottom status bar
+        /* -------------------- topbar -------------------- */
+        egui::Panel::top("pcc_top")
+            .exact_size(58.)
+            .frame(
+                egui::Frame::NONE
+                    .fill(PANEL)
+                    .stroke(Stroke::new(1.0_f32, BORDER))
+                    .inner_margin(egui::Margin::symmetric(24, 0)),
+            )
+            .show(ui, |ui| {
+                let (title, subtitle) = match self.page {
+                    NavPage::Home => ("控制台", "连接设备，启动镜像，开始键鼠捕获"),
+                    NavPage::Profiles => ("键位方案", "切换模板、自定义按键与触控手感"),
+                    NavPage::Video => ("投屏画质", "分辨率、帧率、码率与音频"),
+                    NavPage::Logs => ("日志与热键", "运行状态、快捷键与问题排查"),
+                    NavPage::Update => ("版本更新", "检查并安装最新版本"),
+                };
+                ui.horizontal_centered(|ui| {
+                    ui.label(RichText::new(title).size(15.).strong());
+                    ui.add_space(10.);
+                    ui.label(RichText::new(subtitle).size(11.5).color(MUTED));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if mirror_active {
+                            ui.label(
+                                RichText::new(metrics_summary).size(11.5).color(MUTED),
+                            );
+                            ui.add_space(10.);
+                        }
+                        if connected {
+                            let link = if is_wireless { "无线调试" } else { "USB 调试" };
+                            status_pill(ui, link, BADGE_IDLE_BG, TEXT_SOFT);
+                        }
+                    });
+                });
+            });
+
+        /* -------------------- status strip -------------------- */
         egui::Panel::bottom("pcc_status")
             .frame(
                 egui::Frame::NONE
-                    .fill(SIDEBAR)
+                    .fill(RAIL)
                     .stroke(Stroke::new(1.0_f32, BORDER))
-                    .inner_margin(egui::Margin::symmetric(16, 6)),
+                    .inner_margin(egui::Margin::symmetric(20, 7)),
             )
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -1882,30 +2079,32 @@ impl eframe::App for App {
                             if finger { " · 手指模式" } else { "" }
                         ))
                         .size(11.5)
-                        .color(SIDEBAR_TEXT),
+                        .color(TEXT_SOFT),
                     );
-                    ui.label(RichText::new("|").size(11.5).color(BORDER));
-                    ui.label(RichText::new(&self.last_log).size(11.5).color(MUTED));
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.label(RichText::new(&self.last_log).size(11.5).color(MUTED));
+                    });
                 });
             });
-
-        // Clean focused main content area
+        /* -------------------- content -------------------- */
         egui::CentralPanel::default()
             .frame(
                 egui::Frame::NONE
-                    .fill(BG)
-                    .inner_margin(egui::Margin::symmetric(22, 18)),
+                    .inner_margin(egui::Margin::symmetric(24, 20)),
             )
             .show(ui, |ui| {
+                let rect = ui.available_rect_before_wrap();
+                crate::theme::canvas_wash(ui, rect);
                 egui::ScrollArea::vertical()
                     .id_salt(("pcc-page", self.page as u8))
+                    .auto_shrink([false, false])
                     .show(ui, |ui| {
                         if !self.error.is_empty() {
                             egui::Frame::NONE
                                 .fill(DANGER_SOFT)
-                                .stroke(Stroke::new(1.0_f32, DANGER))
-                                .corner_radius(CornerRadius::same(6))
-                                .inner_margin(egui::Margin::symmetric(14, 9))
+                                .stroke(Stroke::new(1.0_f32, Color32::from_rgb(0x59, 0x24, 0x2c)))
+                                .corner_radius(CornerRadius::same(10))
+                                .inner_margin(egui::Margin::symmetric(16, 10))
                                 .show(ui, |ui| {
                                     ui.horizontal_wrapped(|ui| {
                                         ui.label(RichText::new(&self.error).color(DANGER));
@@ -1919,9 +2118,10 @@ impl eframe::App for App {
                                         );
                                     });
                                 });
-                            ui.add_space(10.);
+                            ui.add_space(12.);
                         }
 
+                        ui.set_width(ui.available_width());
                         match self.page {
                             NavPage::Home => self.home_page(ui),
                             NavPage::Profiles => self.profiles_page(ui),
@@ -1931,7 +2131,6 @@ impl eframe::App for App {
                         }
                     });
             });
-
         self.show_profile_modals(&ctx, busy);
         self.show_wireless_modal(&ctx, busy);
 

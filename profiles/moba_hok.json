@@ -23,36 +23,23 @@
     "deadzone": 0.025,
     "stop_key": "S",
     "cancel_point": [0.895, 0.165],
-    "clip_cursor": true,
-    "right_click_cancel_skill": true
+    "clip_cursor": true
   },
   "bindings": {
     "Q": {
-      "kind": "skill",
+      "kind": "hold",
       "x": 0.745,
-      "y": 0.845,
-      "skill_radius": 0.15,
-      "skill_range": 0.45,
-      "quick_cast": false,
-      "drag_ms": 45.0
+      "y": 0.845
     },
     "W": {
-      "kind": "skill",
+      "kind": "hold",
       "x": 0.795,
-      "y": 0.675,
-      "skill_radius": 0.15,
-      "skill_range": 0.45,
-      "quick_cast": false,
-      "drag_ms": 45.0
+      "y": 0.675
     },
     "E": {
-      "kind": "skill",
+      "kind": "hold",
       "x": 0.88,
-      "y": 0.565,
-      "skill_radius": 0.15,
-      "skill_range": 0.45,
-      "quick_cast": false,
-      "drag_ms": 45.0
+      "y": 0.565
     },
     "R": {
       "kind": "tap",
@@ -65,13 +52,9 @@
       "y": 0.865
     },
     "F": {
-      "kind": "skill",
+      "kind": "hold",
       "x": 0.678,
-      "y": 0.865,
-      "skill_radius": 0.12,
-      "skill_range": 0.0,
-      "quick_cast": true,
-      "drag_ms": 45.0
+      "y": 0.865
     },
     "B": {
       "kind": "tap",
@@ -133,10 +116,6 @@
       "x": 0.945,
       "y": 0.345
     }
-  },
-  "hotkeys": {
-    "finger_primary": "ALT",
-    "finger_toggle": "F5"
   },
   "touch_motion": {
     "tap_ms": 28.0,

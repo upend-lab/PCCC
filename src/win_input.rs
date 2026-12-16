@@ -1,7 +1,7 @@
 //! Win32 callbacks only route input and enqueue events. The writer owns all socket I/O.
 use std::{cell::RefCell,ptr::{null,null_mut},sync::{Arc,Mutex,OnceLock,atomic::{AtomicBool,AtomicIsize,AtomicU32,Ordering}},thread,time::Duration};
 use anyhow::{Result,anyhow,ensure};
-use windows_sys::Win32::{Foundation::{HWND,LPARAM,LRESULT,WPARAM,POINT,RECT},Graphics::Gdi::ClientToScreen,System::{LibraryLoader::GetModuleHandleW,Threading::{AttachThreadInput,GetCurrentThreadId}},UI::{HiDpi::{SetProcessDpiAwarenessContext,DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2},Input::{GetRawInputData,RegisterRawInputDevices,RAWINPUT,RAWINPUTDEVICE,RAWINPUTHEADER,RID_INPUT,RIDEV_INPUTSINK,RIDEV_REMOVE,MOUSE_MOVE_ABSOLUTE},Input::KeyboardAndMouse::GetAsyncKeyState,WindowsAndMessaging::*}};
+use windows_sys::Win32::{Foundation::{HWND,LPARAM,LRESULT,WPARAM,POINT,RECT},Graphics::Gdi::{ClientToScreen,GetMonitorInfoW,MONITORINFO,MONITOR_DEFAULTTONEAREST,MonitorFromWindow},System::{LibraryLoader::GetModuleHandleW,Threading::{AttachThreadInput,GetCurrentThreadId}},UI::{HiDpi::{SetProcessDpiAwarenessContext,DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2},Input::{GetRawInputData,RegisterRawInputDevices,RAWINPUT,RAWINPUTDEVICE,RAWINPUTHEADER,RID_INPUT,RIDEV_INPUTSINK,RIDEV_REMOVE,MOUSE_MOVE_ABSOLUTE},Input::KeyboardAndMouse::GetAsyncKeyState,WindowsAndMessaging::*}};
 use crate::{device::Logger,input::{CursorCaptureMode,InputContext,InputState},monotonic};
 fn wide(s:&str)->Vec<u16>{s.encode_utf16().chain(Some(0)).collect()}
 pub fn enable_dpi(){unsafe{SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);}}
@@ -9,7 +9,47 @@ pub fn foreground(hwnd:isize)->bool{hwnd!=0&&unsafe{IsWindow(hwnd as HWND)!=0&&G
 pub fn client_geometry(hwnd:isize)->Option<[i32;4]>{if hwnd==0{return None}unsafe{let mut rect=RECT::default();let mut origin=POINT::default();if GetClientRect(hwnd as HWND,&mut rect)==0||ClientToScreen(hwnd as HWND,&mut origin)==0{return None}Some([origin.x,origin.y,rect.right-rect.left,rect.bottom-rect.top])}}
 pub fn context(hwnd:isize)->InputContext{InputContext{foreground:foreground(hwnd),client:client_geometry(hwnd)}}
 pub fn find_window(title:&str,pid:u32)->Option<isize>{struct Search{title:Vec<u16>,pid:u32,found:isize}unsafe extern "system" fn callback(hwnd:HWND,param:LPARAM)->i32{unsafe{let search=&mut*(param as *mut Search);if IsWindowVisible(hwnd)==0{return 1}let mut pid=0;GetWindowThreadProcessId(hwnd,&mut pid);if pid!=search.pid{return 1}let n=GetWindowTextLengthW(hwnd);if n>0{let mut text=vec![0u16;n as usize+1];GetWindowTextW(hwnd,text.as_mut_ptr(),n+1);if text==search.title{search.found=hwnd as isize;return 0}}1}}let mut search=Search{title:wide(title),pid,found:0};unsafe{EnumWindows(Some(callback),&mut search as *mut _ as isize);}if search.found==0{None}else{Some(search.found)}}
+#[derive(Clone)]
+pub struct WindowPlacement {style:i32,ex_style:i32,position:WINDOWPLACEMENT}
+pub fn set_fullscreen(hwnd:isize,enabled:bool,saved:&mut Option<WindowPlacement>)->Result<()> {
+    ensure!(hwnd!=0&&unsafe{IsWindow(hwnd as HWND)}!=0,"投屏窗口尚未就绪，请稍后重试");
+    unsafe {
+        let hwnd=hwnd as HWND;
+        if enabled {
+            if saved.is_none() {
+                let mut position=WINDOWPLACEMENT::default();position.length=std::mem::size_of::<WINDOWPLACEMENT>() as u32;
+                ensure!(GetWindowPlacement(hwnd,&mut position)!=0,"无法保存投屏窗口位置：{}",std::io::Error::last_os_error());
+                *saved=Some(WindowPlacement{style:GetWindowLongW(hwnd,GWL_STYLE),ex_style:GetWindowLongW(hwnd,GWL_EXSTYLE),position});
+            }
+            let previous=saved.as_ref().unwrap();
+            let monitor=MonitorFromWindow(hwnd,MONITOR_DEFAULTTONEAREST);let mut info=MONITORINFO{cbSize:std::mem::size_of::<MONITORINFO>() as u32,..Default::default()};
+            ensure!(GetMonitorInfoW(monitor,&mut info)!=0,"无法读取全屏显示器尺寸");
+            SetWindowLongW(hwnd,GWL_STYLE,previous.style&!(WS_CAPTION as i32|WS_THICKFRAME as i32|WS_MINIMIZEBOX as i32|WS_MAXIMIZEBOX as i32));
+            SetWindowLongW(hwnd,GWL_EXSTYLE,previous.ex_style&!(WS_EX_DLGMODALFRAME as i32|WS_EX_WINDOWEDGE as i32|WS_EX_CLIENTEDGE as i32|WS_EX_STATICEDGE as i32));
+            let rect=info.rcMonitor;
+            ShowWindow(hwnd,SW_RESTORE);
+            ensure!(SetWindowPos(hwnd,HWND_TOP,rect.left,rect.top,rect.right-rect.left,rect.bottom-rect.top,SWP_NOOWNERZORDER|SWP_FRAMECHANGED|SWP_SHOWWINDOW)!=0,"无法切换无边框全屏：{}",std::io::Error::last_os_error());
+            SetForegroundWindow(hwnd);
+        } else if let Some(previous)=saved.take() {
+            SetWindowLongW(hwnd,GWL_STYLE,previous.style);SetWindowLongW(hwnd,GWL_EXSTYLE,previous.ex_style);
+            ensure!(SetWindowPlacement(hwnd,&previous.position)!=0,"无法恢复投屏窗口位置：{}",std::io::Error::last_os_error());
+            ensure!(SetWindowPos(hwnd,std::ptr::null_mut(),0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_FRAMECHANGED)!=0,"无法恢复投屏窗口边框：{}",std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
 pub fn held_modifiers()->Vec<u32>{[0xa0,0xa1,0xa2,0xa3,0xa4,0xa5].into_iter().filter(|k|unsafe{GetAsyncKeyState(*k as i32)<0}).collect()}
+fn pressed_keys()->std::collections::BTreeSet<u32>{
+    let down=|vk:u32|unsafe{GetAsyncKeyState(vk as i32)<0};
+    (1..=0xfe).filter(|vk|down(*vk)).collect()
+}
+pub fn prime_capture(previous:&mut std::collections::BTreeSet<u32>){*previous=pressed_keys();}
+pub fn capture_key(previous:&mut std::collections::BTreeSet<u32>)->Option<String>{
+    let current=pressed_keys();
+    let pressed=current.difference(previous).copied().collect::<Vec<_>>();
+    *previous=current;
+    pressed.into_iter().rev().map(crate::input::vk_name).next()
+}
 struct Shared {input:Arc<Mutex<InputState>>,mirror:AtomicIsize,keyboard:AtomicIsize,mouse:AtomicIsize,thread:AtomicU32,window:AtomicIsize,stopped:AtomicBool,log:Logger}
 static ACTIVE:OnceLock<Mutex<Option<Arc<Shared>>>>=OnceLock::new();
 fn active()->Option<Arc<Shared>>{ACTIVE.get_or_init(||Mutex::new(None)).lock().ok()?.clone()}
@@ -40,7 +80,7 @@ unsafe extern "system" fn keyboard_proc(code:i32,wp:WPARAM,lp:LPARAM)->LRESULT {
 }
 fn mouse_name(message:u32,data:u32)->Option<(&'static str,bool)>{let down=matches!(message,WM_LBUTTONDOWN|WM_RBUTTONDOWN|WM_MBUTTONDOWN|WM_XBUTTONDOWN);let name=match message{WM_LBUTTONDOWN|WM_LBUTTONUP=>"MOUSE_LEFT",WM_RBUTTONDOWN|WM_RBUTTONUP=>"MOUSE_RIGHT",WM_MBUTTONDOWN|WM_MBUTTONUP=>"MOUSE_MIDDLE",WM_XBUTTONDOWN|WM_XBUTTONUP=>if data>>16==1{"MOUSE_4"}else{"MOUSE_5"},_=>return None};Some((name,down))}
 unsafe extern "system" fn mouse_proc(code:i32,wp:WPARAM,lp:LPARAM)->LRESULT {
-    let outcome=std::panic::catch_unwind(||{if code<0{return None}let shared=active()?;if shared.stopped.load(Ordering::Acquire){return None}let data=unsafe{&*(lp as *const MSLLHOOKSTRUCT)};let context=shared.context();let mut input=shared.input.lock().ok()?;let result=if wp as u32==WM_MOUSEMOVE {if input.raw_ready&&input.raw_relative&&!input.finger&&!input.mapping.profile.mouse.pointer_click&&!input.mapping.profile.is_moba(){Ok(false)}else{input.mouse_move([data.pt.x,data.pt.y],context,monotonic()).map(|_|false)}}else if wp as u32==WM_MOUSEWHEEL{input.wheel((data.mouseData>>16) as u16 as i16 as i32,context,monotonic())}else if let Some((name,down))=mouse_name(wp as u32,data.mouseData){input.mouse_button(name,down,[data.pt.x,data.pt.y],context,monotonic())}else{Ok(false)};drop(input);match result{Ok(swallow)=>Some(swallow),Err(e)=>{shared.fail(e);None}}});
+    let outcome=std::panic::catch_unwind(||{if code<0{return None}let shared=active()?;if shared.stopped.load(Ordering::Acquire){return None}let data=unsafe{&*(lp as *const MSLLHOOKSTRUCT)};let context=shared.context();let mut input=shared.input.lock().ok()?;let result=if wp as u32==WM_MOUSEMOVE {if input.raw_ready&&input.raw_relative&&!input.finger&&!input.mapping.profile.mouse.pointer_click&&!input.mapping.profile.is_moba(){Ok(false)}else{input.mouse_move([data.pt.x,data.pt.y],context,monotonic()).map(|_|false)}}else if [WM_MOUSEWHEEL,WM_MOUSEHWHEEL].contains(&(wp as u32)){input.wheel((data.mouseData>>16) as u16 as i16 as i32,wp as u32==WM_MOUSEHWHEEL,context,monotonic())}else if let Some((name,down))=mouse_name(wp as u32,data.mouseData){input.mouse_button(name,down,[data.pt.x,data.pt.y],context,monotonic())}else{Ok(false)};drop(input);match result{Ok(swallow)=>Some(swallow),Err(e)=>{shared.fail(e);None}}});
     match outcome{Ok(Some(true))=>1,Err(_)=>{if let Some(shared)=active(){shared.fail("鼠标回调异常");}unsafe{CallNextHookEx(null_mut(),code,wp,lp)}},_=>unsafe{CallNextHookEx(null_mut(),code,wp,lp)}}
 }
 #[derive(Default)]
@@ -93,7 +133,7 @@ fn hook_loop(shared:Arc<Shared>,ready:crossbeam_channel::Sender<std::result::Res
         if keyboard.is_null()||mouse.is_null(){let error=format!("安装 Windows 键鼠钩子失败：{}",std::io::Error::last_os_error());let _=ready.send(Err(error.clone()));shared.unhook();DestroyWindow(hwnd);UnregisterClassW(class.as_ptr(),instance);return Err(anyhow!(error))}
         {let mut input=shared.input.lock().unwrap();input.raw_ready=raw_ready;input.seed_modifiers(&held_modifiers());}
         SetTimer(hwnd,1,16,None);let watchdog=shared.clone();thread::spawn(move||{while !watchdog.stopped.load(Ordering::Acquire){let down=|keys:&[i32]|keys.iter().any(|k|GetAsyncKeyState(*k)<0);if down(&[0x11,0xa2,0xa3])&&down(&[0x12,0xa4,0xa5])&&down(&[0x51]){watchdog.request_stop();if let Ok(mut input)=watchdog.input.lock(){let _=input.stop();}(watchdog.log)("⛔ 已通过急停释放键鼠".into());break}thread::sleep(Duration::from_millis(12));}});
-        let _=ready.send(Ok(()));(shared.log)(format!("Windows 键鼠钩子已安装；Raw Input {}；F12 开关捕获 · Ctrl+Alt+Q 急停",if raw_ready{"就绪"}else{"不可用，采用位置差分"}));
+        let _=ready.send(Ok(()));(shared.log)(format!("Windows 键鼠钩子已安装；Raw Input {}；Ctrl+Alt+Q 急停",if raw_ready{"就绪"}else{"不可用，采用位置差分"}));
         while !shared.stopped.load(Ordering::Acquire)&&GetMessageW(&mut msg,null_mut(),0,0)>0{TranslateMessage(&msg);DispatchMessageW(&msg);}
         shared.unhook();KillTimer(hwnd,1);CURSOR.with(|cursor|{let mut cursor=cursor.borrow_mut();for _ in 0..3{cursor.release();if cursor.clip.is_none(){break}}});if raw_ready{let remove=RAWINPUTDEVICE{usUsagePage:1,usUsage:2,dwFlags:RIDEV_REMOVE,hwndTarget:null_mut()};RegisterRawInputDevices(&remove,1,std::mem::size_of::<RAWINPUTDEVICE>() as u32);}DestroyWindow(hwnd);UnregisterClassW(class.as_ptr(),instance);shared.window.store(0,Ordering::Release);
     }Ok(())

@@ -8,7 +8,7 @@ pub enum EditKind {Editor,Sensitivity,Motion,Alignment}
 #[derive(Clone,Copy,Debug)]
 pub struct StartupOptions {pub overlay:bool,pub click_markers:bool,pub overlay_opacity:f32,pub close_to_tray:bool}
 impl Default for StartupOptions {fn default()->Self{Self{overlay:true,click_markers:true,overlay_opacity:0.80,close_to_tray:true}}}
-pub enum Command {Refresh,Connect(Option<String>),SwitchToWireless,WirelessPair{addr:String,code:String},WirelessConnect(String),Mirror(VideoSettings),StopMirror,Video(VideoSettings,bool),Disconnect,OpenProfile(PathBuf),CreateProfile{path:PathBuf,profile:Profile},DeleteProfile{target:PathBuf,fallback:PathBuf},Edit(EditKind),Save(ProfileSession,Profile),TestTap,AndroidKey(u32),Shutdown}
+pub enum Command {Refresh,Connect(Option<String>),SwitchToWireless,WirelessPair{addr:String,code:String},WirelessConnect(String),Mirror(VideoSettings),StopMirror,Video(VideoSettings,bool),Disconnect,OpenProfile(PathBuf),CreateProfile{path:PathBuf,profile:Profile},DeleteProfile{target:PathBuf,fallback:PathBuf},Edit(EditKind),Save(ProfileSession,Profile),TestTap,Shutdown}
 pub enum Reply {Devices(Vec<String>),Connected(String,String),MirrorStopped,Disconnected,Profile(Profile,PathBuf),Editing{kind:EditKind,session:ProfileSession,profile:Profile,png:Option<Vec<u8>>},Done(String),Error(String)}
 #[derive(Clone,Default)]
 pub struct Status {pub serial:Option<String>,pub usb:String,pub mirror:bool,pub metrics:MirrorMetrics,pub device_size:Option<[u32;2]>,pub max_fps:Option<u32>}
@@ -69,12 +69,12 @@ impl Backend {
         let input=Arc::new(Mutex::new(input_state));let hooks=Arc::new(HookManager::new(input.clone(),log.clone()));let status=Arc::new(Mutex::new(Status::default()));let busy=Arc::new(AtomicBool::new(false));let cancel=Arc::new(AtomicBool::new(false));let stopping=Arc::new(AtomicBool::new(false));
         let last_toggle:Arc<Mutex<Option<Instant>>>=Arc::new(Mutex::new(None));
         let data_label=data.display().to_string();
-        let mut worker=Worker{input:input.clone(),scheduler:scheduler.clone(),hooks:hooks.clone(),overlay:overlay.clone(),status:status.clone(),busy:busy.clone(),cancel:cancel.clone(),stopping:stopping.clone(),log:log.clone(),replies:replies_tx,wake:wake_trigger.clone(),tools,data,app,settings:settings.clone(),sessions:ProfileSessions::new(&path)?,profile_path:path,control:None,mirror:None,generation:0,screen_off_applied:false,mirror_lines:crossbeam_channel::bounded(512),failure_rx};
+        let mut worker=Worker{input:input.clone(),scheduler:scheduler.clone(),hooks:hooks.clone(),overlay:overlay.clone(),status:status.clone(),busy:busy.clone(),cancel:cancel.clone(),stopping:stopping.clone(),log:log.clone(),replies:replies_tx,wake:wake_trigger.clone(),tools,data,app,settings:settings.clone(),sessions:ProfileSessions::new(&path)?,profile_path:path,control:None,mirror:None,fullscreen:false,fullscreen_saved:None,generation:0,screen_off_applied:false,mirror_lines:crossbeam_channel::bounded(512),failure_rx};
         let handle=thread::Builder::new().name("device-io".into()).spawn(move||worker.run(receiver))?;
         log(format!("数据目录：{data_label}"));
         let panel_input=input.clone();let panel_hooks=hooks.clone();let panel_stop=stopping.clone();let panel_log=log.clone();
         let panel_worker=thread::Builder::new().name("panel-recognition".into()).spawn(move||panel_monitor(panel_input,panel_hooks,panel_stop,panel_log))?;
-        // Background tray & global F12 dispatcher: works even when main window is hidden in system tray!
+        // Background tray dispatcher: works even when the main window is hidden.
         let tray_rx=tray.actions.clone();let tray_ref=tray.clone();let t_input=input.clone();let t_hooks=hooks.clone();let t_overlay=overlay.clone();let t_settings=settings.clone();let t_log=log.clone();let t_stop=stopping.clone();let t_toggle=last_toggle.clone();let t_wake=wake_trigger.clone();
         let tray_worker=thread::Builder::new().name("tray-dispatch".into()).spawn(move||{
             while !t_stop.load(Ordering::Acquire){
@@ -85,12 +85,12 @@ impl Backend {
                         *guard=Some(Instant::now());drop(guard);
                         if t_hooks.active()||t_input.lock().unwrap().capturing{
                             t_hooks.stop();
-                            (t_log)("⏸ F12：已暂停键鼠捕获（再按 F12 恢复）".into());
+                            (t_log)("⏸ 已暂停键鼠捕获".into());
                         }else{
                             match t_input.lock().unwrap().start(){
                                 Ok(())=>{
                                     if let Err(err)=t_hooks.start(){let _=t_input.lock().unwrap().stop();(t_log)(format!("开启捕获失败：{err:#}"));}
-                                    else{(t_log)("▶ F12：已开启键鼠捕获".into());}
+                                    else{(t_log)("▶ 已开启键鼠捕获".into());}
                                 }
                                 Err(err)=>(t_log)(format!("无法开启捕获：{err:#}")),
                             }
@@ -131,7 +131,7 @@ impl Backend {
     pub fn cancel_operation(&self){self.cancel.store(true,Ordering::Release);(self.log)("正在取消操作…".into());}
     pub fn start_capture(&self)->Result<()> {*self.last_toggle.lock().unwrap()=Some(Instant::now());self.input.lock().unwrap().start()?;if let Err(error)=self.hooks.start(){let _=self.input.lock().unwrap().stop();return Err(error)}self.tray.sync_state(true,self.overlay.is_enabled());Ok(())}
     pub fn stop_capture(&self){*self.last_toggle.lock().unwrap()=Some(Instant::now());self.hooks.stop();self.tray.sync_state(false,self.overlay.is_enabled());}
-    pub fn toggle_capture(&self)->Result<bool>{if self.hooks.active()||self.input.lock().unwrap().capturing{self.stop_capture();(self.log)("⏸ 已暂停键鼠捕获（按 F12 恢复）".into());Ok(false)}else{self.start_capture()?;(self.log)("▶ 已开启键鼠捕获（按 F12 暂停）".into());Ok(true)}}
+    pub fn toggle_capture(&self)->Result<bool>{if self.hooks.active()||self.input.lock().unwrap().capturing{self.stop_capture();(self.log)("⏸ 已暂停键鼠捕获".into());Ok(false)}else{self.start_capture()?;(self.log)("▶ 已开启键鼠捕获".into());Ok(true)}}
     pub fn emergency(&self){self.stop_capture();(self.log)("⛔ 已释放键鼠，电脑输入恢复正常".into());}
     pub fn toggle_finger(&self)->Result<()> {self.input.lock().unwrap().toggle_finger(self.hooks.context())}
     pub fn shutdown(&mut self){if self.stopping.swap(true,Ordering::AcqRel){return}self.cancel.store(true,Ordering::Release);self.hooks.stop();self.overlay.stop();self.tray.stop();let _=self.commands.send(Command::Shutdown);if let Some(worker)=self.worker.take(){let _=worker.join();}if let Some(worker)=self.panel_worker.take(){let _=worker.join();}if let Some(worker)=self.tray_worker.take(){let _=worker.join();}self.scheduler.close(Duration::from_secs(1));}
@@ -163,7 +163,7 @@ fn panel_monitor(input:Arc<Mutex<InputState>>,hooks:Arc<HookManager>,stop:Arc<At
     }
 }
 impl Drop for Backend{fn drop(&mut self){self.shutdown();}}
-struct Worker {input:Arc<Mutex<InputState>>,scheduler:Scheduler,hooks:Arc<HookManager>,overlay:Arc<KeyOverlay>,status:Arc<Mutex<Status>>,busy:Arc<AtomicBool>,cancel:Arc<AtomicBool>,stopping:Arc<AtomicBool>,log:Logger,replies:Sender<Reply>,wake:WakeCallback,tools:Tools,data:PathBuf,app:PathBuf,settings:Arc<SettingsStore>,sessions:ProfileSessions,profile_path:PathBuf,control:Option<ControlSession>,mirror:Option<MirrorProcess>,generation:u64,screen_off_applied:bool,mirror_lines:(Sender<(u64,String)>,Receiver<(u64,String)>),failure_rx:Receiver<String>}
+struct Worker {input:Arc<Mutex<InputState>>,scheduler:Scheduler,hooks:Arc<HookManager>,overlay:Arc<KeyOverlay>,status:Arc<Mutex<Status>>,busy:Arc<AtomicBool>,cancel:Arc<AtomicBool>,stopping:Arc<AtomicBool>,log:Logger,replies:Sender<Reply>,wake:WakeCallback,tools:Tools,data:PathBuf,app:PathBuf,settings:Arc<SettingsStore>,sessions:ProfileSessions,profile_path:PathBuf,control:Option<ControlSession>,mirror:Option<MirrorProcess>,fullscreen:bool,fullscreen_saved:Option<crate::win_input::WindowPlacement>,generation:u64,screen_off_applied:bool,mirror_lines:(Sender<(u64,String)>,Receiver<(u64,String)>),failure_rx:Receiver<String>}
 impl Worker {
     fn set_display_power(&mut self,on:bool){
         if self.control.is_none(){self.screen_off_applied=false;return}
@@ -179,9 +179,10 @@ impl Worker {
         while let Ok((generation,line))=self.mirror_lines.1.try_recv(){if self.mirror.as_ref().is_some_and(|m|m.generation==generation){if let Err(error)=self.mirror_line(&line){(self.log)(format!("投屏尺寸同步失败：{error:#}"));if self.control.as_mut().is_some_and(|c|c.alive()){self.stop_mirror_only("投屏尺寸同步失败，已停止镜像（USB 控制连接仍保持）");}else{self.disconnect();}break}}}
         if self.failure_rx.try_recv().is_ok(){self.disconnect();}
         {let mut input=self.input.lock().unwrap();if !input.capturing&&input.connected&&!input.mapping.touches.is_empty(){if let Err(error)=input.mapping.tick(monotonic()){(self.log)(format!("触控更新失败：{error:#}"));}}}
-        if last_monitor.elapsed()>=Duration::from_millis(250){last_monitor=Instant::now();let control_lost=self.control.as_mut().is_some_and(|c|!c.alive());let mirror_lost=self.mirror.as_mut().is_some_and(|m|!m.alive());if control_lost{(self.log)("USB 控制连接已断开，已释放输入；请重新连接".into());self.disconnect();}else if mirror_lost{self.stop_mirror_only("画面镜像已关闭，USB 控制连接仍保持（可重新启动镜像）");}else if let Some(mirror)=&self.mirror{if let Some(hwnd)=crate::win_input::find_window(&mirror.title,mirror.child.id()){self.hooks.mirror(hwnd);self.overlay.set_mirror(hwnd);}}}
+        if last_monitor.elapsed()>=Duration::from_millis(250){last_monitor=Instant::now();let control_lost=self.control.as_mut().is_some_and(|c|!c.alive());let mirror_lost=self.mirror.as_mut().is_some_and(|m|!m.alive());if control_lost{(self.log)("USB 控制连接已断开，已释放输入；请重新连接".into());self.disconnect();}else if mirror_lost{self.stop_mirror_only("画面镜像已关闭，USB 控制连接仍保持（可重新启动镜像）");}else if !self.fullscreen||self.fullscreen_saved.is_none(){let title=self.mirror.as_ref().map(|m|m.title.clone());let pid=self.mirror.as_ref().map(|m|m.child.id());let fullscreen=self.fullscreen;if let(Some(title),Some(pid))=(title,pid){if let Some(hwnd)=crate::win_input::find_window(&title,pid){if fullscreen{if let Err(error)=crate::win_input::set_fullscreen(hwnd,true,&mut self.fullscreen_saved){(self.log)(format!("全屏切换失败：{error:#}"));}}self.hooks.mirror(hwnd);self.overlay.set_mirror(hwnd);}}}}
     }self.disconnect();}
     fn stop_mirror_only(&mut self,message:&str){
+        self.fullscreen_saved=None;
         self.hooks.stop();
         {let mut input=self.input.lock().unwrap();let _=input.release_inputs();input.geometry=None;input.geometry_pending=false;input.reset_panel();if input.connected{input.mode="IDLE".into();}}
         if self.screen_off_applied{self.set_display_power(true);}
@@ -247,7 +248,7 @@ impl Worker {
         }
         Command::Mirror(video)=>{self.start_mirror(video)?;self.replies.send(Reply::Done("画面镜像已启动".into()))?;}
         Command::StopMirror=>{self.stop_mirror_only("已停止画面镜像，USB 控制连接仍保持");self.replies.send(Reply::Done("画面镜像已停止，控制连接保持".into()))?;}
-        Command::Video(video,restart)=>{video.validate()?;self.settings.update(json!({"video":video}))?;if restart&&self.control.is_some(){self.stop_mirror_only("");self.start_mirror(video)?;self.replies.send(Reply::Done("已应用新画质并重启镜像".into()))?;}else{if let Some(mirror)=&mut self.mirror{if mirror.settings.turn_screen_off!=video.turn_screen_off{let turn_off=video.turn_screen_off;mirror.settings.turn_screen_off=turn_off;self.set_display_power(!turn_off);}}self.replies.send(Reply::Done("投屏设置已保存".into()))?;}}
+        Command::Video(video,restart)=>{video.validate()?;self.settings.update(json!({"video":video}))?;if restart&&self.control.is_some(){self.stop_mirror_only("");self.start_mirror(video)?;self.replies.send(Reply::Done("已应用新画质并重启镜像".into()))?;}else{let fullscreen_changed=self.fullscreen!=video.fullscreen;if fullscreen_changed&&video.fullscreen{self.fullscreen_saved=None;}self.fullscreen=video.fullscreen;let power_changed=self.mirror.as_ref().is_some_and(|m|m.settings.turn_screen_off!=video.turn_screen_off);if power_changed{self.set_display_power(!video.turn_screen_off);}if let Some(mirror)=&mut self.mirror{mirror.settings.turn_screen_off=video.turn_screen_off;mirror.settings.fullscreen=video.fullscreen;if fullscreen_changed{let hwnd=crate::win_input::find_window(&mirror.title,mirror.child.id()).context("投屏窗口尚未就绪，请稍后重试")?;crate::win_input::set_fullscreen(hwnd,video.fullscreen,&mut self.fullscreen_saved)?;self.hooks.mirror(hwnd);self.overlay.set_mirror(hwnd);}}self.replies.send(Reply::Done(if fullscreen_changed{if video.fullscreen{"已立即切换无边框全屏"}else{"已退出全屏并恢复窗口"}}else{"投屏设置已保存"}.into()))?;}}
         Command::Disconnect=>{self.disconnect();self.replies.send(Reply::Done("已断开连接".into()))?;}
         Command::OpenProfile(path)=>{let path=user_profile_path(&self.app,&self.data,&path)?;let profile=Profile::load(&path)?;self.hooks.stop();self.input.lock().unwrap().set_profile(profile.clone())?;self.overlay.set_profile(profile.clone());self.sessions.activate(&path)?;self.profile_path=path.clone();let _=self.settings.update(json!({"profile":profile_setting_value(&self.data,&path)}));self.replies.send(Reply::Profile(profile,path))?;}
         Command::CreateProfile{path,profile}=>{self.hooks.stop();save_profile(&path,&profile,None)?;let saved=Profile::load(&path)?;self.input.lock().unwrap().set_profile(saved.clone())?;self.overlay.set_profile(saved.clone());self.sessions.activate(&path)?;self.profile_path=path.clone();let _=self.settings.update(json!({"profile":profile_setting_value(&self.data,&path)}));self.replies.send(Reply::Profile(saved,path))?;}
@@ -255,9 +256,8 @@ impl Worker {
         Command::Edit(kind)=>{self.hooks.stop();let session=self.sessions.begin()?;let profile=self.input.lock().unwrap().mapping.profile.clone();let png=if kind==EditKind::Editor{self.input.lock().unwrap().mode="EDITING".into();Some(self.adb()?.screenshot()?)}else{None};self.replies.send(Reply::Editing{kind,session,profile,png})?;}
         Command::Save(session,profile)=>{ensure!(self.sessions.current(&session),"方案或编辑窗口已变化，请重新打开后保存");self.hooks.stop();self.sessions.save(&session,&profile)?;self.input.lock().unwrap().set_profile(profile.clone())?;self.overlay.set_profile(profile.clone());self.sessions.activate(&session.path)?;self.profile_path=session.path.clone();self.replies.send(Reply::Profile(profile,session.path))?;}
         Command::TestTap=>{ensure!(self.control.is_some(),"请先连接 Android");self.input.lock().unwrap().mapping.tap(0.5,0.5,"test",None,monotonic())?;self.replies.send(Reply::Done("已发送中心测试点击".into()))?;}
-        Command::AndroidKey(key)=>{ensure!(self.control.is_some(),"请先连接 Android");self.input.lock().unwrap().android_key(key)?;self.replies.send(Reply::Done(format!("已发送 {}",if key==3{"HOME"}else{"BACK"})))?;}
         Command::Shutdown=>{}
     }Ok(())}
-    fn start_mirror(&mut self,video:VideoSettings)->Result<()> {ensure!(self.control.is_some(),"请先连接 Android");if self.mirror.as_mut().is_some_and(MirrorProcess::alive){(self.log)("画面镜像已经运行；点击重启镜像可应用新画质".into());return Ok(())}self.generation+=1;self.hooks.mirror(0);self.overlay.set_mirror(0);self.overlay.set_geometry(None);let mirror=MirrorProcess::start(&self.adb()?,self.tools.scrcpy.as_deref().context("找不到 scrcpy.exe")?,video.clone(),self.generation,self.mirror_lines.0.clone())?;{let mut input=self.input.lock().unwrap();input.geometry=None;input.geometry_pending=true;}self.mirror=Some(mirror);let mut status=self.status.lock().unwrap();status.mirror=true;status.metrics=MirrorMetrics::default();(self.log)(format!("画面镜像已启动：{}；等待视频尺寸同步",video.summary()));Ok(())}
+    fn start_mirror(&mut self,video:VideoSettings)->Result<()> {ensure!(self.control.is_some(),"请先连接 Android");if self.mirror.as_mut().is_some_and(MirrorProcess::alive){(self.log)("画面镜像已经运行；点击重启镜像可应用新画质".into());return Ok(())}self.fullscreen=video.fullscreen;self.fullscreen_saved=None;self.generation+=1;self.hooks.mirror(0);self.overlay.set_mirror(0);self.overlay.set_geometry(None);let mirror=MirrorProcess::start(&self.adb()?,self.tools.scrcpy.as_deref().context("找不到 scrcpy.exe")?,video.clone(),self.generation,self.mirror_lines.0.clone())?;{let mut input=self.input.lock().unwrap();input.geometry=None;input.geometry_pending=true;}self.mirror=Some(mirror);let mut status=self.status.lock().unwrap();status.mirror=true;status.metrics=MirrorMetrics::default();(self.log)(format!("画面镜像已启动：{}；等待视频尺寸同步",video.summary()));Ok(())}
     fn mirror_line(&mut self,line:&str)->Result<()> {self.status.lock().unwrap().metrics.update(line);if line.contains("Texture:"){let video=self.status.lock().unwrap().metrics.texture.context("视频尺寸缺失")?;{let mut input=self.input.lock().unwrap();input.geometry_pending=true;input.suspended=true;input.reset_panel();input.release_inputs()?;}ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸同步等待发送器超时");let device=self.adb()?.device_size(Some(video))?;self.scheduler.geometry(device,video)?;ensure!(self.scheduler.flush(Duration::from_secs(1)),"尺寸更新发送超时");let geometry=CoordinateMapper::new(device,video)?;{let mut input=self.input.lock().unwrap();input.geometry=Some(geometry.clone());input.geometry_pending=false;input.suspended=true;}self.overlay.set_geometry(Some(geometry));self.status.lock().unwrap().device_size=Some(device);(self.log)(format!("视频 {}x{}，设备坐标 {}x{} 已同步",video[0],video[1],device[0],device[1]));if self.mirror.as_ref().is_some_and(|m|m.settings.turn_screen_off){self.set_display_power(false);}}else if ["ERROR","WARN","Renderer:","Using video encoder:","Using audio encoder:","Video codec option set:","Audio","OpenGL"].iter().any(|m|line.contains(m)){(self.log)(line.into());}Ok(())}
 }

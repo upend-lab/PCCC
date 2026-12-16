@@ -1,4 +1,4 @@
-//! Native Win32 system tray icon, global F12 hotkey toggle, single-instance guard, and memory trim.
+//! Native Win32 system tray icon, single-instance guard, and memory trim.
 use std::{
     cell::RefCell,
     ptr::{null, null_mut},
@@ -18,7 +18,6 @@ use windows_sys::Win32::{
         Threading::{GetCurrentProcess, GetCurrentThreadId},
     },
     UI::{
-        Input::KeyboardAndMouse::{RegisterHotKey, UnregisterHotKey},
         Shell::{
             NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE, NIM_MODIFY,
             NOTIFYICONDATAW, Shell_NotifyIconW,
@@ -30,7 +29,7 @@ use windows_sys::Win32::{
             MF_UNCHECKED, MSG, PM_NOREMOVE, PeekMessageW, PostMessageW, PostThreadMessageW,
             RegisterClassW, RegisterWindowMessageW, SetForegroundWindow, TPM_BOTTOMALIGN,
             TPM_LEFTALIGN, TPM_RIGHTBUTTON, TrackPopupMenu, TranslateMessage, UnregisterClassW,
-            WM_APP, WM_COMMAND, WM_HOTKEY, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_QUIT,
+            WM_APP, WM_COMMAND, WM_LBUTTONDBLCLK, WM_LBUTTONUP, WM_NULL, WM_QUIT,
             WM_RBUTTONUP, WNDCLASSW,
         },
     },
@@ -40,8 +39,6 @@ use crate::embedded::APP_LOGO_ICO;
 
 const WM_TRAY: u32 = WM_APP + 11;
 const WM_BALLOON: u32 = WM_APP + 12;
-const HOTKEY_F12: i32 = 1;
-const VK_F12: u32 = 0x7b;
 const MENU_SHOW: usize = 1001;
 const MENU_TOGGLE_CAPTURE: usize = 1002;
 const MENU_TOGGLE_OVERLAY: usize = 1003;
@@ -342,9 +339,9 @@ unsafe fn show_context_menu(hwnd: HWND) {
             MF_STRING,
             MENU_TOGGLE_CAPTURE,
             wide(if capturing {
-                "暂停键鼠捕获 (F12)"
+                "暂停键鼠捕获"
             } else {
-                "开启键鼠捕获 (F12)"
+                "开启键鼠捕获"
             })
             .as_ptr(),
         );
@@ -409,12 +406,6 @@ unsafe extern "system" fn tray_proc(
                 unsafe {
                     show_tray_balloon(hwnd, &title, &body);
                 }
-            }
-            0
-        }
-        WM_HOTKEY => {
-            if wp as i32 == HOTKEY_F12 {
-                emit_action(TrayAction::ToggleCapture);
             }
             0
         }
@@ -496,15 +487,12 @@ fn tray_loop(shared: Arc<TrayShared>) {
         });
 
         add_tray_icon(hwnd, icon);
-        let _ = RegisterHotKey(hwnd, HOTKEY_F12, 0, VK_F12);
-
         while !shared.stopping.load(Ordering::Acquire) && GetMessageW(&mut msg, null_mut(), 0, 0) > 0
         {
             TranslateMessage(&msg);
             DispatchMessageW(&msg);
         }
 
-        let _ = UnregisterHotKey(hwnd, HOTKEY_F12);
         shared.hwnd.store(0, Ordering::Release);
         remove_tray_icon(hwnd);
         DestroyWindow(hwnd);

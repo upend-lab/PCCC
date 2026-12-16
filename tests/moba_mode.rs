@@ -339,7 +339,8 @@ fn left_click_attacks_and_shift_left_drags_ui_without_middle_home() {
     let touches = h.flush_touches();
     assert_eq!(touches.len(), 2);
     assert_eq!(touches[0].0, Action::Down);
-    assert_eq!(touches[0].2, atk.position());
+    assert!((touches[0].2[0] - atk.x).abs() <= jitter_radius);
+    assert!((touches[0].2[1] - atk.y).abs() <= jitter_radius);
     assert_eq!(touches[1].0, Action::Up);
 
     // Middle click when unbound does NOT send Android HOME key

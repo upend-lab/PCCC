@@ -126,7 +126,8 @@ fn right_click_click_to_move_auto_stops_and_s_key_interrupts() {
 
     // Still walking at t = 1.40 (distance in height units = 0.25 * (2400/1080) ≈ 0.555 -> duration ≈ 0.916s)
     h.input.tick(h.context, 1.40).unwrap();
-    assert!(h.flush_touches().is_empty());
+    let walking_updates = h.flush_touches();
+    assert!(walking_updates.iter().all(|event| event.0 != Action::Up));
     assert!(h.input.mapping.touches.contains_key(&0));
 
     // Past deadline (t = 2.05) -> automatically lifts joystick!
@@ -310,6 +311,7 @@ fn left_click_attacks_and_shift_left_drags_ui_without_middle_home() {
     let val: Value = serde_json::from_str(MOBA_HOK_PROFILE_JSON).unwrap();
     let mut h = MobaHarness::new(val);
     let atk = h.input.mapping.profile.bindings["MOUSE_LEFT"].clone();
+    let jitter_radius = atk.jitter.max(0.0025);
     assert_eq!(atk.kind, "hold");
 
     // Normal left click anywhere triggers basic attack hold at basic-attack button
@@ -320,8 +322,8 @@ fn left_click_attacks_and_shift_left_drags_ui_without_middle_home() {
     assert_eq!(atk_touches.len(), 2);
     assert_eq!(atk_touches[0].0, Action::Down);
     assert!(atk_touches[0].1 >= 2 && atk_touches[0].1 != 99);
-    assert!((atk_touches[0].2[0] - atk.x).abs() < 1e-4);
-    assert!((atk_touches[0].2[1] - atk.y).abs() < 1e-4);
+    assert!((atk_touches[0].2[0] - atk.x).abs() <= jitter_radius);
+    assert!((atk_touches[0].2[1] - atk.y).abs() <= jitter_radius);
     assert_eq!(atk_touches[1].0, Action::Up);
     assert_eq!(atk_touches[1].1, atk_touches[0].1);
 

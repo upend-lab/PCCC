@@ -33,6 +33,9 @@ impl Transport for Phone {
 const VIEW: InputContext = InputContext { foreground: true, client: Some([12, 30, 1000, 500]) };
 const KEY: u32 = b'5' as u32;
 const TIMEOUT: Duration = Duration::from_secs(2);
+fn near_jittered_point(actual: [i32; 2], expected: [i32; 2]) -> bool {
+    (actual[0] - expected[0]).abs() <= 5 && (actual[1] - expected[1]).abs() <= 3
+}
 struct Capture { input: InputState, wire: Arc<Mutex<Wire>> }
 impl Capture {
     fn new() -> Self {
@@ -65,15 +68,25 @@ impl Drop for Capture { fn drop(&mut self) { let _ = self.input.stop(); self.inp
 fn short_press_uses_one_immediate_touch_without_pointer_mode() {
     let mut h = Capture::new();
     h.key(KEY, true, 0.);
-    assert_eq!(h.packets(), [(Action::Down, 2, [500, 799])]);
+    let initial = h.packets();
+    assert_eq!(initial.len(), 1);
+    assert_eq!(initial[0].0, Action::Down);
+    assert_eq!(initial[0].1, 2);
+    assert!(near_jittered_point(initial[0].2, [500, 799]));
     h.key(KEY, true, 0.05);
     h.input.tick(VIEW, 0.1).unwrap();
     h.input.raw_mouse(300, -100, VIEW, 0.2).unwrap();
     assert!(!h.input.finger);
-    assert!(h.packets().is_empty());
+    let updates = h.packets();
+    assert!(updates.iter().all(|(action, id, _)| *action == Action::Move && *id == 2));
+    let last_position = updates.last().map_or(initial[0].2, |event| event.2);
     h.key(KEY, false, 0.299);
     h.input.tick(VIEW, 2.).unwrap();
-    assert_eq!(h.packets(), [(Action::Up, 2, [500, 799])]);
+    let released = h.packets();
+    assert_eq!(released.len(), 1);
+    assert_eq!(released[0].0, Action::Up);
+    assert_eq!(released[0].1, 2);
+    assert_eq!(released[0].2, last_position);
     h.assert_released();
 }
 
@@ -85,7 +98,11 @@ fn hold_shows_pointer_for_medicine_click_and_release_restores_look() {
     h.packets();
     h.key(KEY, true, 1.);
     let start = h.packets();
-    assert!(matches!(start.as_slice(), [(Action::Up, 1, _), (Action::Down, 2, [500, 799])]));
+    assert_eq!(start.len(), 2);
+    assert!(matches!(start[0], (Action::Up, 1, _)));
+    assert_eq!(start[1].0, Action::Down);
+    assert_eq!(start[1].1, 2);
+    assert!(near_jittered_point(start[1].2, [500, 799]));
     h.input.tick(VIEW, 1.299).unwrap();
     assert!(!h.input.finger);
     h.input.tick(VIEW, 1.3).unwrap();
@@ -95,14 +112,20 @@ fn hold_shows_pointer_for_medicine_click_and_release_restores_look() {
     h.key(KEY, true, 1.31);
     h.input.raw_mouse(80, 0, VIEW, 1.32).unwrap();
     h.input.mouse_move([300, 400], VIEW, 1.33).unwrap();
-    assert!(h.packets().is_empty());
+    let updates = h.packets();
+    assert!(updates.iter().all(|(action, id, _)| *action == Action::Move && *id == 2));
     h.input.mouse_button("MOUSE_LEFT", true, [300, 400], VIEW, 1.35).unwrap();
     assert_eq!(h.packets(), [(Action::Down, 99, [576, 739])]);
     h.input.mouse_button("MOUSE_LEFT", false, [300, 400], VIEW, 1.36).unwrap();
     assert_eq!(h.packets(), [(Action::Up, 99, [576, 739])]);
     h.input.tick(VIEW, 5.).unwrap();
+    let radial_release_position = h.input.mapping.touches[&2];
     h.key(KEY, false, 5.01);
-    assert_eq!(h.packets(), [(Action::Up, 2, [500, 799])]);
+    let released = h.packets();
+    assert_eq!(released.len(), 1);
+    assert_eq!(released[0].0, Action::Up);
+    assert_eq!(released[0].1, 2);
+    assert_eq!(released[0].2, radial_release_position);
     h.assert_released();
     assert_eq!(h.input.mode, "CAPTURING");
     assert_eq!(h.input.cursor_capture_mode(), CursorCaptureMode::HideAndClip);

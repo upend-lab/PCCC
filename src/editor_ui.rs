@@ -13,10 +13,18 @@ fn radial_properties(ui: &mut egui::Ui, form: &mut Value) {
     let mut settings: RadialSettings = serde_json::from_value(form["radial"].clone()).unwrap_or_default();
     ui.small(RADIAL_HINT);
     ui.horizontal(|ui| {
-        ui.label("长按进入手指模式");
+        ui.label("轮盘弹出延迟");
         ui.add(egui::DragValue::new(&mut settings.delay_ms).range(0.0..=2000.0).speed(5.).suffix(" ms"));
     });
-    ui.small("调到与游戏弹出选药界面的时间一致。按下时立即触屏。");
+    ui.horizontal(|ui| {
+        ui.label("轮盘半径");
+        ui.add(egui::DragValue::new(&mut settings.radius).range(0.01..=0.5).speed(0.005).suffix(" 屏高"));
+    });
+    ui.horizontal(|ui| {
+        ui.label("鼠标满程");
+        ui.add(egui::DragValue::new(&mut settings.mouse_distance).range(5.0..=2000.0).speed(2.).suffix(" 计数"));
+    });
+    ui.small("按下时在映射点触屏；移动满程距离会把同一触点拖到轮盘外缘。延迟按游戏弹出时间调整，半径按轮盘大小调整。");
     form["radial"] = json!(settings);
 }
 

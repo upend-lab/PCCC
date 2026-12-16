@@ -152,12 +152,13 @@ impl InputState {
         Ok(Routing{swallow:swallowed||(captured&&self.capture_input),panic:false})
     }
     fn sync_radial(&mut self,now:f64){if self.mapping.update_radial(now)&&!self.finger{self.finger=true;self.mode=self.active_mode().into();self.last_mouse=None;(self.log)("选药轮盘已开启：移动鼠标拖动原触点，松开打药键完成选择".into());}}
-    fn end_radial_selection(&mut self){if self.finger_down{self.finger_down=false;let _=self.mapping.touch(Action::Up,99,self.finger_position[0],self.finger_position[1]);}self.finger=self.manual_finger;self.last_mouse=None;self.mode=self.active_mode().into();(self.log)("已退出选药手指模式，恢复视角控制".into());}
+    fn end_radial_selection(&mut self){if self.finger_down{self.finger_down=false;let _=self.mapping.touch(Action::Up,99,self.finger_position[0],self.finger_position[1]);}self.finger=self.manual_finger;self.last_mouse=None;self.mode=self.active_mode().into();(self.log)("已结束选药，恢复视角控制".into());}
     pub fn point(&self,point:[i32;2],context:InputContext)->Option<[f64;2]>{let [left,top,w,h]=context.client?;self.geometry.as_ref()?.client_to_device((point[0]-left) as f64,(point[1]-top) as f64,w as f64,h as f64).ok().flatten()}
     pub fn mouse_move(&mut self,point:[i32;2],context:InputContext,now:f64)->Result<()> {
         if !self.gate(context)?{return Ok(())}
         if self.mapping.radial_selecting() {
-            if let Some(last) = self.last_mouse {
+            if !(self.raw_ready && self.raw_relative) {
+              if let Some(last) = self.last_mouse {
                 if let (Some(previous), Some(current)) = (self.point(last, context), self.point(point, context)) {
                     let dx = current[0] - previous[0];
                     let dy = current[1] - previous[1];
@@ -166,6 +167,7 @@ impl InputState {
                         self.sync_radial_finger();
                     }
                 }
+              }
             }
             self.last_mouse = Some(point);
             return Ok(());
@@ -184,8 +186,10 @@ impl InputState {
     }
     pub fn raw_mouse(&mut self, dx: i32, dy: i32, context: InputContext, now: f64) -> Result<()> {
         if !self.gate(context)? { return Ok(()); }
-        let profile = &self.mapping.profile;
-        if !self.mapping.has_radial() && (!self.finger && !profile.mouse.pointer_click && !profile.is_moba() && profile.mouse.look) {
+        if self.mapping.radial_selecting() {
+            self.mapping.move_radial_by_mouse(dx as f64, dy as f64)?;
+            self.sync_radial_finger();
+        } else if !self.mapping.has_radial() && (!self.finger && !self.mapping.profile.mouse.pointer_click && !self.mapping.profile.is_moba() && self.mapping.profile.mouse.look) {
             self.mapping.mouse(dx as f64, dy as f64, now)?;
             self.sync_radial_finger();
         }

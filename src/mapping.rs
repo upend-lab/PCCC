@@ -11,6 +11,8 @@ struct RadialDrag {
     ready_at: f64,
     selecting: bool,
     center: [f64; 2],
+    radius: f64,
+    mouse_distance: f64,
 }
 
 impl RadialDrag {
@@ -61,6 +63,7 @@ impl MappingEngine {
                     self.radial = Some(RadialDrag {
                         key: name, id, ready_at: now + settings.delay_ms / 1000., selecting: false,
                         center: settings.center.unwrap_or(binding.position()),
+                        radius: settings.radius, mouse_distance: settings.mouse_distance,
                     });
                 } else if !down && self.radial.as_ref().is_some_and(|r| r.key == name) {
                     let drag = self.radial.take().unwrap();
@@ -115,6 +118,19 @@ impl MappingEngine {
         }) else {
             return Ok(());
         };
+        self.touch(Action::Move, id, point[0] + dx, point[1] + dy)
+    }
+
+    pub fn move_radial_by_mouse(&mut self, dx: f64, dy: f64) -> Result<()> {
+        ensure!(dx.is_finite() && dy.is_finite(), "鼠标位移必须是有限数字");
+        let Some((id, point, radius, mouse_distance)) = self.radial.as_ref().filter(|drag| drag.selecting).map(|drag| {
+            (drag.id, self.point(drag.id, drag.center), drag.radius, drag.mouse_distance)
+        }) else {
+            return Ok(());
+        };
+        let distance = mouse_distance.max(1.);
+        let dx = dx * radius / (distance * self.aspect);
+        let dy = dy * radius / distance;
         self.touch(Action::Move, id, point[0] + dx, point[1] + dy)
     }
 

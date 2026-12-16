@@ -114,12 +114,17 @@ fn hold_shows_pointer_for_medicine_click_and_release_restores_look() {
     h.input.mouse_move([300, 400], VIEW, 1.33).unwrap();
     let updates = h.packets();
     assert!(updates.iter().all(|(action, id, _)| *action == Action::Move && *id == 2));
+    let mut radial_release_position = updates.last().map_or(start[1].2, |event| event.2);
     h.input.mouse_button("MOUSE_LEFT", true, [300, 400], VIEW, 1.35).unwrap();
     assert_eq!(h.packets(), [(Action::Down, 99, [576, 739])]);
     h.input.mouse_button("MOUSE_LEFT", false, [300, 400], VIEW, 1.36).unwrap();
     assert_eq!(h.packets(), [(Action::Up, 99, [576, 739])]);
     h.input.tick(VIEW, 5.).unwrap();
-    let radial_release_position = h.input.mapping.touches[&2];
+    let updates = h.packets();
+    assert!(updates.iter().all(|(action, id, _)| *action == Action::Move && *id == 2));
+    if let Some(event) = updates.last() {
+        radial_release_position = event.2;
+    }
     h.key(KEY, false, 5.01);
     let released = h.packets();
     assert_eq!(released.len(), 1);

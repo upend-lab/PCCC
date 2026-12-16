@@ -91,7 +91,7 @@ fn short_press_uses_one_immediate_touch_without_pointer_mode() {
 }
 
 #[test]
-fn hold_shows_pointer_for_medicine_click_and_release_restores_look() {
+fn hold_enters_radial_selection_and_release_restores_look() {
     let mut h = Capture::new();
     h.input.raw_ready = true;
     h.input.raw_mouse(50, 10, VIEW, 0.).unwrap();
@@ -115,10 +115,11 @@ fn hold_shows_pointer_for_medicine_click_and_release_restores_look() {
     let updates = h.packets();
     assert!(updates.iter().all(|(action, id, _)| *action == Action::Move && *id == 2));
     let mut radial_release_position = updates.last().map_or(start[1].2, |event| event.2);
-    h.input.mouse_button("MOUSE_LEFT", true, [300, 400], VIEW, 1.35).unwrap();
-    assert_eq!(h.packets(), [(Action::Down, 99, [576, 739])]);
-    h.input.mouse_button("MOUSE_LEFT", false, [300, 400], VIEW, 1.36).unwrap();
-    assert_eq!(h.packets(), [(Action::Up, 99, [576, 739])]);
+    assert!(h.input.mapping.radial_selecting());
+    assert!(h.input.mouse_button("MOUSE_LEFT", true, [300, 400], VIEW, 1.35).unwrap());
+    assert!(h.packets().is_empty());
+    assert!(h.input.mouse_button("MOUSE_LEFT", false, [300, 400], VIEW, 1.36).unwrap());
+    assert!(h.packets().is_empty());
     h.input.tick(VIEW, 5.).unwrap();
     let updates = h.packets();
     assert!(updates.iter().all(|(action, id, _)| *action == Action::Move && *id == 2));

@@ -108,7 +108,7 @@ fn hold_shows_pointer_for_medicine_click_and_release_restores_look() {
     h.input.tick(VIEW, 1.3).unwrap();
     assert!(h.input.finger);
     assert_eq!(h.input.mode, "FINGER");
-    assert_eq!(h.input.cursor_capture_mode(), CursorCaptureMode::None);
+    assert_eq!(h.input.cursor_capture_mode(), CursorCaptureMode::HideAndClip);
     h.key(KEY, true, 1.31);
     h.input.raw_mouse(80, 0, VIEW, 1.32).unwrap();
     h.input.mouse_move([300, 400], VIEW, 1.33).unwrap();

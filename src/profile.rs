@@ -46,7 +46,7 @@ impl HoldMode {
     pub fn as_str(self)->&'static str{match self{HoldMode::Hold=>"hold",HoldMode::Radial=>"radial"}}
     pub fn from_str(value:&str)->HoldMode{match value{"radial"=>HoldMode::Radial,_=>HoldMode::Hold}}
     pub fn label(self)->&'static str{match self{HoldMode::Hold=>"长按",HoldMode::Radial=>"打药轮盘"}}
-    pub fn hint(self)->&'static str{match self{HoldMode::Hold=>"按住期间持续触屏，松开即抬起。适合开火、瞄准、持续位移。",HoldMode::Radial=>"短按使用当前药品；长按进入手指模式，移动鼠标并左键点击药品，松开原键恢复视角。"}}
+    pub fn hint(self)->&'static str{match self{HoldMode::Hold=>"按住期间持续触屏，松开即抬起。适合开火、瞄准、持续位移。",HoldMode::Radial=>"短按使用当前药品；长按后移动鼠标，拖动按钮处的同一个触点到药品，再松开原键完成选择。"}}
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq)]

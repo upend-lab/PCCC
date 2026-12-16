@@ -104,7 +104,18 @@ impl MappingEngine {
 
     pub fn update_radial(&mut self,now:f64)->bool{let selecting=self.radial.as_ref().is_some_and(|r|now>=r.ready_at);if selecting{if let Some(drag)=&mut self.radial{drag.selecting=true;}}selecting}
     pub fn radial_pointer(&self) -> Option<[f64; 2]> {
-        None
+        let drag = self.radial.as_ref().filter(|drag| drag.selecting)?;
+        self.touches.get(&drag.id).copied()
+    }
+
+    pub fn move_radial_by(&mut self, dx: f64, dy: f64) -> Result<()> {
+        ensure!(dx.is_finite() && dy.is_finite(), "轮盘触点位移必须是有限数字");
+        let Some((id, point)) = self.radial.as_ref().filter(|drag| drag.selecting).map(|drag| {
+            (drag.id, self.point(drag.id, drag.center))
+        }) else {
+            return Ok(());
+        };
+        self.touch(Action::Move, id, point[0] + dx, point[1] + dy)
     }
 
     pub fn cancel_radial(&mut self) -> Result<()> {

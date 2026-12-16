@@ -7,7 +7,7 @@ pub fn number(ui:&mut egui::Ui,label:&str,value:&mut Value,key:&str,default:f64,
 pub fn boolean(ui:&mut egui::Ui,label:&str,value:&mut Value,key:&str,default:bool)->bool{let mut b=value.get(key).and_then(Value::as_bool).unwrap_or(default);let changed=ui.checkbox(&mut b,label).changed();if changed{value[key]=json!(b);}changed}
 pub fn text(ui:&mut egui::Ui,label:&str,value:&mut Value,key:&str,default:&str){let mut s=value.get(key).and_then(Value::as_str).unwrap_or(default).to_owned();ui.horizontal(|ui|{ui.label(label);if ui.text_edit_singleline(&mut s).changed(){value[key]=s.into();}});}
 fn choice(ui:&mut egui::Ui,label:&str,current:&mut String,items:&[(&str,&str)]){egui::ComboBox::from_label(label).selected_text(items.iter().find(|(k,_)|*k==current).map_or(current.as_str(),|(_,label)|label)).show_ui(ui,|ui|{for (key,label) in items{ui.selectable_value(current,(*key).into(),*label);}});}
-const RADIAL_HINT: &str = "短按使用当前药品。长按显示鼠标，左键点击药品；松开原键退出手指模式并恢复视角。";
+const RADIAL_HINT: &str = "短按使用当前药品。长按后移动鼠标，将按钮处按住的同一个触点拖到药品，再松开原键完成选择。";
 
 fn radial_properties(ui: &mut egui::Ui, form: &mut Value) {
     let mut settings: RadialSettings = serde_json::from_value(form["radial"].clone()).unwrap_or_default();

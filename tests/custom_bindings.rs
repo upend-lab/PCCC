@@ -41,7 +41,7 @@ fn four_binding_types_and_legacy_special_keys_are_normalized() {
     }
     let migrated=Profile::compile(json!({"hotkeys":{"finger_primary":"ALT","finger_toggle":"F5"},"panel_assist":{"enabled":true,"map_key":"M","backpack_key":"TAB"},"bindings":{"A":{"x":0.1,"y":0.1}}})).unwrap();
     assert!(migrated.value.get("hotkeys").is_none());
-    assert_eq!(migrated.value["panel_assist"]["enabled"],false);
+    assert_eq!(migrated.value["panel_assist"]["enabled"],true);
 }
 
 #[test]

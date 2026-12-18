@@ -1,5 +1,5 @@
 //! Visual panel recognition runs outside the Windows input callbacks.
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use image::{
     GrayImage, RgbImage,
     imageops::{self, FilterType},
@@ -11,18 +11,58 @@ use std::sync::OnceLock;
 #[serde(default, deny_unknown_fields)]
 pub struct PanelSettings {
     pub enabled: bool,
+    pub map_key: String,
+    pub backpack_key: String,
 }
 
 impl Default for PanelSettings {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
+            map_key: "M".into(),
+            backpack_key: "TAB".into(),
         }
     }
 }
 
 impl PanelSettings {
-    pub fn validate(self) -> Result<Self> {
+    pub fn validate(mut self, finger_toggle_key: Option<&str>) -> Result<Self> {
+        let map_key = crate::profile::normalize_key(&self.map_key);
+        let backpack_key = crate::profile::normalize_key(&self.backpack_key);
+        if !self.enabled {
+            // An inactive feature must not make an otherwise valid legacy profile fail to load.
+            if let Ok(key) = map_key {
+                self.map_key = key;
+            }
+            if let Ok(key) = backpack_key {
+                self.backpack_key = key;
+            }
+            return Ok(self);
+        }
+        self.map_key = map_key?;
+        self.backpack_key = backpack_key?;
+        ensure!(
+            !self.map_key.starts_with("MOUSE_") && !self.backpack_key.starts_with("MOUSE_"),
+            "地图和背包快捷键必须使用键盘按键"
+        );
+        let reserved = ["ESCAPE", "CTRL", "LCTRL", "RCTRL", "SHIFT", "LSHIFT", "RSHIFT", "ALT", "LALT", "RALT", "LWIN", "RWIN"];
+        ensure!(
+            !reserved.contains(&self.map_key.as_str()) && !reserved.contains(&self.backpack_key.as_str()),
+            "地图和背包快捷键不能使用 Esc 或单独的修饰键"
+        );
+        ensure!(
+            !crate::profile::conflicts(&self.map_key, &self.backpack_key),
+            "地图和背包快捷键不能相同"
+        );
+        if self.enabled {
+            if let Some(toggle) = finger_toggle_key {
+                ensure!(
+                    !crate::profile::conflicts(&self.map_key, toggle)
+                        && !crate::profile::conflicts(&self.backpack_key, toggle),
+                    "地图或背包快捷键不能与自由触控开关键冲突"
+                );
+            }
+        }
         Ok(self)
     }
 }

@@ -201,15 +201,34 @@ impl Profile {
             result.remove("finger_toggle_key");
         }
         result.remove("hotkeys");
-        let mut panel_disabled=false;
-        if result.get("panel_assist").and_then(Value::as_object).is_some_and(|panel|panel.get("enabled").and_then(Value::as_bool)!=Some(false)) {
-            result["panel_assist"]["enabled"]=false.into();
-            panel_disabled=true;
+        let explicit_panel_settings = result.contains_key("panel_assist");
+        let mut panels = (if let Some(settings) = result.get("panel_assist") {
+            serde_json::from_value::<crate::panel::PanelSettings>(settings.clone())?
+        } else {
+            crate::panel::PanelSettings::default()
+        }).validate(None)?;
+        let was_disabled_by_legacy_migration = !panels.enabled
+            && result.get("metadata").and_then(|metadata| metadata.get("migration_note")).and_then(Value::as_str)
+                .is_some_and(|note| note.contains("已清除特殊系统快捷键"));
+        if was_disabled_by_legacy_migration {
+            panels.enabled = true;
         }
-        if panel_disabled {
-            if !result.get("metadata").is_some_and(Value::is_object){result.insert("metadata".into(),json!({}));}
-            result["metadata"]["migration_note"]="已清除特殊系统快捷键；请在按键编辑器中捕获并配置点击、长按、长按轮盘或摇杆。".into();
+        // Automatic restoration must not steal a key used for manual finger control.
+        // Explicitly enabled settings still report conflicts so the user can fix them.
+        if (!explicit_panel_settings || was_disabled_by_legacy_migration)
+            && finger_toggle_key.as_deref().is_some_and(|toggle| {
+                conflicts(&panels.map_key, toggle) || conflicts(&panels.backpack_key, toggle)
+        }) {
+            panels.enabled = false;
         }
+        if was_disabled_by_legacy_migration {
+            result["metadata"]["migration_note"] = if panels.enabled {
+                "已恢复背包与地图识别辅助；按对应快捷键或 Esc 关闭。"
+            } else {
+                "已保留原自由触控开关键；背包与地图识别辅助保持关闭，可在按键编辑器中重新配置。"
+            }.into();
+        }
+        let panels = panels.validate(finger_toggle_key.as_deref())?;
         // SHIFT and LSHIFT share one physical slot, so only one of them may own a binding.
         let mut slots:BTreeMap<String,String>=BTreeMap::new();
         for key in bindings.keys() {
@@ -285,10 +304,9 @@ impl Profile {
             ensure!(!modifier_keys.iter().any(|other|conflicts(key,other)),"自由触控开关键 {key} 已用作摇杆修饰键");
             ensure!(!moba.as_ref().filter(|m|m.enabled).is_some_and(|m|conflicts(key,&m.stop_key)),"自由触控开关键 {key} 已用作 MOBA 停止键");
         }
-        result.insert("bindings".into(),Value::Object(bindings));result.insert("joystick_options".into(),options);result.insert("mouse".into(),Value::Object(mouse));
+        result.insert("bindings".into(),Value::Object(bindings));result.insert("joystick_options".into(),options);result.insert("mouse".into(),Value::Object(mouse));result.insert("panel_assist".into(),serde_json::to_value(&panels)?);
         let value=Value::Object(result);
         let bindings:BTreeMap<String,Binding>=value["bindings"].as_object().unwrap().iter().map(|(key,binding)|{let mut typed=binding.clone();if typed["kind"]!="joystick" {let typed=typed.as_object_mut().unwrap();typed.remove("to_x");typed.remove("to_y");}Ok((key.clone(),serde_json::from_value(typed)?))}).collect::<Result<_>>()?;
-        let panels=crate::panel::PanelSettings::default();
         Ok(Self{bindings,mouse:serde_json::from_value(value["mouse"].clone())?,options:serde_json::from_value(value["joystick_options"].clone())?,motion,value,panels,moba,finger_toggle_key})
     }
     pub fn load(path:&std::path::Path)->Result<Self>{Self::compile(serde_json::from_slice(&std::fs::read(path).with_context(||format!("无法读取配置 {}",path.display()))?)?)}
@@ -378,6 +396,71 @@ mod tests {
         for tpl in ProfileTemplate::ALL {
             let val = tpl.build_value(&base).unwrap();
             Profile::compile(val).unwrap();
+        }
+    }
+
+    fn panel_profile() -> Value {
+        json!({"bindings": {"F": {"kind": "tap", "x": 0.5, "y": 0.5}}})
+    }
+
+    #[test]
+    fn panel_assist_defaults_on_and_preserves_explicit_disable() {
+        assert!(Profile::compile(panel_profile()).unwrap().panels.enabled);
+        let mut value = panel_profile();
+        value["panel_assist"] = json!({"enabled": false});
+        let profile = Profile::compile(value).unwrap();
+        assert!(!profile.panels.enabled);
+        assert!(!Profile::compile(profile.value).unwrap().panels.enabled);
+    }
+
+    #[test]
+    fn panel_assist_restores_130_migration_once_and_keeps_later_disable() {
+        let mut value = panel_profile();
+        value["panel_assist"] = json!({"enabled": false});
+        value["metadata"] = json!({"migration_note": "已清除特殊系统快捷键；请在按键编辑器中捕获并配置点击、长按、长按轮盘或摇杆。"});
+        let profile = Profile::compile(value).unwrap();
+        assert!(profile.panels.enabled);
+        assert!(Profile::compile(profile.value.clone()).unwrap().panels.enabled);
+        let disabled = profile.with_value(|value| value["panel_assist"]["enabled"] = false.into()).unwrap();
+        assert!(!disabled.panels.enabled);
+        assert!(!Profile::compile(disabled.value).unwrap().panels.enabled);
+    }
+
+    #[test]
+    fn automatic_panel_enable_preserves_existing_finger_toggle_key() {
+        for key in ["M", "TAB"] {
+            for migrated in [false, true] {
+                let mut value = panel_profile();
+                value["finger_toggle_key"] = key.into();
+                if migrated {
+                    value["panel_assist"] = json!({"enabled": false, "map_key": " m ", "backpack_key": " tab "});
+                    value["metadata"] = json!({"migration_note": "已清除特殊系统快捷键；请在按键编辑器中捕获并配置点击、长按、长按轮盘或摇杆。"});
+                }
+                let profile = Profile::compile(value).unwrap();
+                assert_eq!(profile.finger_toggle_key.as_deref(), Some(key));
+                assert!(!profile.panels.enabled);
+                assert!(!Profile::compile(profile.value).unwrap().panels.enabled);
+            }
+        }
+    }
+
+    #[test]
+    fn explicit_panel_enable_reports_finger_toggle_conflict() {
+        let mut value = panel_profile();
+        value["finger_toggle_key"] = "M".into();
+        value["panel_assist"] = json!({"enabled": true, "map_key": "m"});
+        assert!(Profile::compile(value).unwrap_err().to_string().contains("自由触控开关键冲突"));
+    }
+
+    #[test]
+    fn panel_open_keys_reject_escape_and_standalone_modifiers() {
+        for key in ["esc", "CTRL", "LCTRL", "RCTRL", "SHIFT", "LSHIFT", "RSHIFT", "ALT", "LALT", "RALT", "LWIN", "RWIN"] {
+            for field in ["map_key", "backpack_key"] {
+                let mut value = panel_profile();
+                value["panel_assist"] = json!({"enabled": true});
+                value["panel_assist"][field] = key.into();
+                assert!(Profile::compile(value).unwrap_err().to_string().contains("Esc 或单独的修饰键"));
+            }
         }
     }
 }

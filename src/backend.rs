@@ -150,6 +150,8 @@ fn panel_monitor(input:Arc<Mutex<InputState>>,hooks:Arc<HookManager>,stop:Arc<At
         let Ok([left,top,width,height])=geometry.content_rect(w as f64,h as f64)else{continue};
         let started=Instant::now();
         let full_height=height.round() as u32;
+        // A preview too small to recognize is unavailable, not a closed panel.
+        if width.round()<320. || full_height<150 {continue}
         let header_height=crate::panel::header_height(width.round() as u32,full_height);
         let frame=match crate::screen_capture::capture([x+left.round() as i32,y+top.round() as i32,width.round() as i32,header_height as i32]){
             Ok(frame)=>{reported=false;frame},Err(error)=>{if !reported{log(format!("界面识别暂不可用：{error}；仍可使用手指模式切换键"));reported=true;}continue}

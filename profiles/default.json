@@ -148,5 +148,10 @@
       "scale": 0.4
     }
   },
+  "panel_assist": {
+    "enabled": true,
+    "map_key": "M",
+    "backpack_key": "TAB"
+  },
   "finger_toggle_key": "ALT"
 }

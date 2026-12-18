@@ -49,7 +49,7 @@ impl EditorWindow {
         self.add_dialog(&ctx);save
     }
     fn properties(&mut self,ui:&mut egui::Ui){ui.horizontal(|ui|{for (i,label) in ["按键","摇杆","视角","MOBA","模式键"].iter().enumerate(){if ui.selectable_label(self.tab==i,*label).clicked(){self.tab=i;self.form_identity.clear();}}});ui.separator();
-        let identity=format!("{}:{}",self.tab,self.selected.as_deref().unwrap_or(""));if self.form_identity!=identity{self.form=match self.tab{0=>self.selected.as_ref().map(|k|self.profile.value["bindings"][k].clone()).unwrap_or(json!({})),1=>{let [x,y,rx,ry]=editor_model::joystick_geometry(&self.profile).unwrap_or([0.5,0.5,0.1,0.1]);json!({"x":x,"y":y,"radius_x":rx,"radius_y":ry,"options":self.profile.value["joystick_options"].clone()})},2=>self.profile.value["mouse"].clone(),3=>serde_json::to_value(self.profile.moba.clone().unwrap_or_default()).unwrap_or(json!({})),_=>json!({"finger_toggle_key":self.profile.finger_toggle_key})};self.form_identity=identity;}
+        let identity=format!("{}:{}",self.tab,self.selected.as_deref().unwrap_or(""));if self.form_identity!=identity{self.form=match self.tab{0=>self.selected.as_ref().map(|k|self.profile.value["bindings"][k].clone()).unwrap_or(json!({})),1=>{let [x,y,rx,ry]=editor_model::joystick_geometry(&self.profile).unwrap_or([0.5,0.5,0.1,0.1]);json!({"x":x,"y":y,"radius_x":rx,"radius_y":ry,"options":self.profile.value["joystick_options"].clone()})},2=>self.profile.value["mouse"].clone(),3=>serde_json::to_value(self.profile.moba.clone().unwrap_or_default()).unwrap_or(json!({})),_=>json!({"finger_toggle_key":self.profile.finger_toggle_key,"panel_assist":self.profile.value["panel_assist"]})};self.form_identity=identity;}
         if self.tab == 0 { ui.small("捕获按键后选择它的功能：点击、长按、打药轮盘或摇杆。");ui.separator(); }
         match self.tab {
             0=>{let Some(key)=self.selected.clone()else{ui.label("在截图上点击一个按键，或添加新按键。");return};if !self.profile.bindings.contains_key(&key){if self.placement==3{ui.label("点击截图中的游戏按钮放置此按键。");}else{self.selected=None;}return}ui.heading(&key);let kind=self.profile.bindings[&key].kind.clone();
@@ -109,6 +109,19 @@ impl EditorWindow {
                     if has_key&&ui.button("清除").clicked(){self.commit(editor_model::set_finger_toggle_key(&self.profile,None));}
                 });
                 ui.small("开关只在投屏窗口处于前台且键鼠捕获已开启时生效。");
+                ui.separator();
+                ui.heading("背包 / 地图自动手指模式");
+                boolean(ui, "启用背包 / 地图识别辅助", &mut self.form["panel_assist"], "enabled", true);
+                text(ui, "背包打开键", &mut self.form["panel_assist"], "backpack_key", "TAB");
+                text(ui, "地图打开键", &mut self.form["panel_assist"], "map_key", "M");
+                ui.small("默认 Tab 打开背包、M 打开地图，并自动进入手指模式。对应打开键或 Esc 点击识别到的关闭按钮，确认界面消失后恢复原控制模式。");
+                ui.small("打开键需要对应的「点击」映射；请在「按键」页调整按钮坐标。打开键不能相同，也不能与自由触控开关键冲突。");
+                if self.profile.is_moba() || self.profile.mouse.pointer_click || !self.profile.mouse.look {
+                    ui.small("此辅助仅在普通 FPS 视角方案中运行，当前方案不会自动识别。");
+                }
+                if ui.button("应用背包 / 地图设置").clicked() {
+                    self.commit(self.profile.with_value(|value| value["panel_assist"] = self.form["panel_assist"].clone()));
+                }
             }
         }
         ui.separator();egui::CollapsingHeader::new("高级配置").show(ui,|ui|{if ui.button("读取当前配置文本").clicked(){self.raw_json=serde_json::to_string_pretty(&self.profile.value).unwrap_or_default();}ui.add(egui::TextEdit::multiline(&mut self.raw_json).desired_rows(10).desired_width(f32::INFINITY));if ui.button("应用配置文本").clicked(){self.commit(serde_json::from_str(&self.raw_json).map_err(anyhow::Error::from).and_then(Profile::compile));}});
